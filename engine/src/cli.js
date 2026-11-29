@@ -11,7 +11,10 @@ const { scan } = require('./scanner');
 const { buildReport, buildFeedback } = require('./report');
 
 function parseArgs(argv) {
-  const out = { task: '', tier: 'standard', domain: 'auto', cardsDir: null, feedback: false, withTask: false, lang: 'zh', stats: false };
+  // tier 初值留 null：只有用户真的写了 --tier 才算「显式指定」。
+  // 若这里预填 'standard' 再传给 scan，引擎会把默认档记成「调用方显式指定」——
+  // 定级理由就成了假话（谁来定档都分不清，用户也无从知道自己可以改）。
+  const out = { task: '', tier: null, domain: 'auto', cardsDir: null, feedback: false, withTask: false, lang: 'zh', stats: false };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -136,8 +139,7 @@ if (!args.task || args.task.length < 4) {
 }
 
 try {
-  const result = scan(args.task, { tier: args.tier, domain: args.domain, cardsDir: args.cardsDir, source: 'cli' });
-  if (args.feedback) {
+  const result = scan(args.task, { tier: args.tier, domain: args.domain, cardsDir: args.cardsDir, source: 'cli' });  if (args.feedback) {
     process.stdout.write(buildFeedback(result, { withTask: args.withTask }) + '\n');
   } else {
     result.lang = args.lang === 'en' ? 'en' : 'zh';

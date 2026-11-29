@@ -463,17 +463,30 @@ cards:
     source_ref: docs/reference/DeepDive_LLM-as-judge判断可靠性与一致_2026年10月15日.zip + docs/出处核验记录-判断可靠性批次.md
   - id: RD-016
     title: 无外部反馈的自我纠正不升反降（「再检查一遍」是伪动作）
-    description: "推理任务上，LLM 仅凭内在能力自我纠正（不借助外部反馈）效果不升反降。Self-Refine 报告的自提升中有一部分可归因于「改得更长更好看」而非更对。让模型「自己再想想」不产生新信息——公理 2「内省不算验证」的直接实证。"
+    description: "推理任务上，LLM 仅凭内在能力自我纠正（不借助外部反馈）效果不升反降。Self-Refine 报告的自提升中有一部分可归因于「改得更长更好看」而非更对。这不是 AI 特有的毛病——人类专家同样如此：JAMA 2006 系统综述比对 20 项自评与外部测量，其中 13 项呈「几乎无关、无关或反向」关系；Kruger & Dunning 1999 命名了机制（造成错误的能力缺陷，同时就是识别错误的能力缺陷）。AI 侧的对照实验（Stechly 2025, ICLR）也观察到：自评导致性能崩塌，而可靠的外部验证器带来显著提升。"
     symptom: 用「让 AI 再检查一遍自己的答案」「自查自纠」作为验证手段；连续追问后模型改口即信
     severity:
       S: 7
       O: 8
       D: 7
     evidence:
-      source: "Large Language Models Cannot Self-Correct Reasoning Yet（ICLR 2024，引用 1000+，aminer.cn/pub/651ccb383fda6d7f066353c4）；Self-Refine（NeurIPS 2023，增益含长度偏好污染）"
+      source: >-
+        Large Language Models Cannot Self-Correct Reasoning Yet（ICLR 2024，arXiv:2310.01798 已核）；
+        Self-Refine（NeurIPS 2023，增益含长度偏好污染）；
+        Stechly et al. 2025, ICLR（arXiv:2402.08115 已核，摘要原文：「significant performance collapse with
+        self-critique and significant performance gains with sound external verification」）；
+        人类侧对照：Kruger & Dunning 1999, JPSP 77(6)（DOI:10.1037/0022-3514.77.6.1121 已核）；
+        Davis et al. 2006, JAMA 296(9)（DOI:10.1001/jama.296.9.1094 已核，摘要原文 20 项比对中 13 项
+        呈 little/no/inverse relationship）。注：具体百分比数字未取自摘要，不引用。
       level: empirical
-    fix: 纠正必须外置证据：测试套件、检索结果、异源模型、人工抽查任选其一；「再想想」类动作不写入验证维度清单，视为未验证
-    verifier: 判定表——给外部证据重查 vs 让其自省重查，仅前者结论变化可计入验证记录；自省改口即本坑命中
+    fix: >-
+      纠正必须外置证据：测试套件、检索结果、异源模型、人工抽查任选其一；「再想想」类动作不写入验证维度清单，
+      视为未验证。若确实只能自检，改用「回代」而非「开放式自评」——把结论当条件、遮蔽原条件重算
+      （Weng et al. 2023, arXiv:2212.09561，已核）；或换模型家族做交叉验证。
+    verifier: >-
+      判定表——给外部证据重查 vs 让其自省重查，仅前者结论变化可计入验证记录；自省改口即本坑命中。
+      追加：同一产出，本模型自查 vs 外部独立检查（换模型家族/人工/确定性验证器），两者结论不一致 ⇒ 命中；
+      只做了自查就放行 ⇒ 命中；两者一致且外部检查有原始输出 ⇒ 不成立（不等于正确）。副作用：只读或另存，不改产出。
     confidence: backed_by_context
     pass_k_relevant: true
     triggers:

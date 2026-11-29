@@ -23,8 +23,11 @@
 #   CircleCI 日期原文冲突；GitLab/池争用仅邻证。verifier 仍为文字判定表，未实测真实服务。
 version: 0.7.10
 domain: code
-updated: '2026-11-19'
-card_count: 50
+updated: '2026-11-29'
+# card_count 是元数据，不是校验依据（引擎以 cards 数组实数为准）。
+# 2026-11-29 修：0.8.12 加 CODE-055/056/057 时漏改此处，导致 card_count 50 ≠ 实际 53，
+# 同步器与市场打包脚本按此求和会打印错误总数（125 而非 128）。本行只改数字，未动任何卡内容。
+card_count: 53
 cards:
   - id: CODE-001
     title: 虚假不可能性
@@ -1752,3 +1755,150 @@ cards:
     falsification: >-
       有效继承 deadline 且取消/回收满足目标，却因未局部填参被判中；或显式有限 timeout 下后台超限持锁仍被放行 ⇒ 修判定条件。
       池争用或 API 默认有限不能单独证明取消失效或全链路安全；客户端返回不等于资源释放。
+
+  # ===== 2026-11-29 批次：学术检索回收（RD-024 已逐条验真，DOI/arXiv 全部核过）=====
+  # 来源：publication-13.bib；核验方式 Crossref API + arXiv API；二手转述的百分比数字一律未采用。
+  - id: CODE-055
+    title: 只从一个方向搜索就宣称「最优/上限」
+    description: >-
+      调参、阈值搜索、边界探定时，只测一个方向（如只往上调）就得出「这就是最优」或「这是上限」。
+      逻辑上只证明了「该侧到此为止」，没有证明「对侧不会更好」。Wason 1960 的 2-4-6 任务是最早的实验：
+      29 名被试只有 6 人主动证伪自己的假设；Klayman & Ha 1987 把这种默认模式命名为「正向检验策略」——
+      不是动机性偏见，而是默认启发式。与 CODE-004（测试通过≠正确）、RD-003（小样本推容量）不同：
+      那两张是「证据不足」，本卡是「搜索方向不全」。
+    symptom: >-
+      结论写「最优/上限/到顶了」；搜索轨迹只有单向递增或递减；没有「对侧试过吗」的记录；
+      最优值恰好等于搜索起点
+    severity:
+      S: 6
+      O: 6
+      D: 7
+    evidence:
+      source: >-
+        Wason 1960, Quarterly J. Experimental Psychology 12(3):129-140,
+        DOI:10.1080/17470216008416717（Crossref 已核）；Klayman & Ha 1987,
+        Psychological Review 94(2):211-228, DOI:10.1037/0033-295X.94.2.211（Crossref 已核）。
+        摘要原句："With this strategy, there is a tendency to test cases that are expected (or known)
+        to have the property of interest rather than those expected (or known) to lack that property."
+        跨域声明：Wason/Klayman 是概念发现任务，不是参数优化任务；本卡属机制同构外推，不是同一实验。
+      level: empirical
+    fix: >-
+      写「最优/上限/边界」前，必须在对侧至少补测一次；只测单侧时，措辞降为
+      「这一侧到 X 为止可用」，禁止写「最优」。搜索起点不能当结论：起点是最优点说明没搜。
+    verifier: >-
+      文字判定表，未实跑：结论含「最优/上限/到顶」且搜索轨迹只覆盖单侧 ⇒ 命中；
+      双侧都有数据点且能指出最优点在内部 ⇒ 不成立；无法判断搜索范围 ⇒ 未判定。副作用：只读。
+    confidence: backed_by_context
+    pass_k_relevant: false
+    triggers:
+      - 最优
+      - 上限
+      - 到顶了
+      - 调到极限
+      - 就是最优
+      - optimal
+      - upper bound
+      - 只试了单侧
+      - 最优解
+    hazard_type: 逻辑漏洞
+    source_ref: publication-13.bib（2026-11-29 学术检索批次）
+    falsification: >-
+      呈现双侧搜索记录且最优点位于内部，却被判命中 ⇒ 判定过严；只有单侧数据却因「经验判断」放行 ⇒ 判定过松。
+
+  - id: CODE-056
+    title: 用聚合指标支撑关于其中某个子组的结论
+    description: >-
+      看板、报表、汇总表上的比率是多子组混合后的结果，却拿来支撑仅针对其中一个子组的结论。
+      极端形态是辛普森悖论：分层后方向与聚合方向相反。研究人员已量化发生率——某些序列下
+      Simpson 反转率超过 20%，不是理论玩具。与 RD-030（多量纲被单轴作答）不同：那是答漏了维度，
+      本卡是拿错了分母。
+    symptom: >-
+      结论主语是某个子集，但引用的是整体率；没算过该子集在整体中的权重；
+      分层后结论方向可能反转但未验证；看板只有一个总比率
+    severity:
+      S: 7
+      O: 7
+      D: 8
+    evidence:
+      source: >-
+        辛普森悖论（Simpson 1951 原始提出）；Shmueli & Yahav 2018,
+        Production and Operations Management 27(4):696-716, DOI:10.1111/poms.12819（Crossref 已核，
+        摘要原句："Simpson's paradox describes the case where the direction of a causal effect is
+        reversed in the aggregated data compared to the disaggregated data."）；
+        Sanders, Ehrlich & Boudreau 2023, Frontiers in Applied Mathematics and Statistics
+        （仅摘要取得，DOI 未在本次检索返回，引用其「某些序列反转率 >20%」需另核）。
+      level: empirical
+    fix: >-
+      任何针对子组的结论，必须按子组拆开重算一遍；先算该子组在聚合中的权重——
+      权重低于 10% 时，聚合率几乎不含该组信息，不能用。
+      有疑似混杂变量时跑分层/树模型翻转检查，把「聚合一算就翻转」当作稳健性信号。
+    verifier: >-
+      文字判定表，未实跑：结论主语是子组、但数据是聚合值 ⇒ 命中；按子组拆开重算且方向一致 ⇒ 不成立；
+      无法拆分或拿不到分组数据 ⇒ 未判定（不能因为「看起来合理」放行）。副作用：只读。
+    confidence: backed_by_context
+    pass_k_relevant: false
+    triggers:
+      - 聚合
+      - 汇总率
+      - 整体来看
+      - 平均下来
+      - 总体比例
+      - Simpson
+      - aggregated
+      - overall rate
+      - subgroup
+      - 分层
+    hazard_type: 隐含前提
+    source_ref: publication-13.bib（2026-11-29 学术检索批次）
+    falsification: >-
+      已按子组拆开重算、权重也标明，仍被判命中 ⇒ 判定过严；
+      拿聚合率直接给子组下结论却因「结论方向对」放行 ⇒ 判定过松。
+
+  - id: CODE-057
+    title: 数量级失察——结果差 10 倍却「看起来正常」
+    description: >-
+      数量级错误（差 10 倍以上）的特点是产出物看起来仍然正常，所以自查天然探测不到。
+      医学界对此有 30 年研究：十倍用药错误即使高十倍，体积看起来仍然正常得骗人
+      （Koren & Haslam 1994），因此标准做法是独立双人核对而非自审。
+      与 MATH-015（混合记法/单位换算）不同：那是换算口径错，本卡是量级本身离谱但形态正常。
+    symptom: >-
+      速率/金额/比例出现「一眼不可能」的值；小数点、零的个数、单位层级可疑；
+      计算结果没有任何独立于生成过程的复核；数字算出来就直接贴进报告
+    severity:
+      S: 8
+      O: 5
+      D: 8
+    evidence:
+      source: >-
+        Koren, Barzilay & Greenwald 1986, Pediatrics 77(6):848-849,
+        DOI:10.1542/peds.77.6.848（Crossref 已核）；
+        Koren & Haslam 1994, J. Clinical Pharmacology, DOI:10.1002/j.1552-4604.1994.tb01978.x
+        （Crossref 已核，摘要原句："even a tenfold higher volume may still appear deceivingly normal"）；
+        Doherty & Mc Donnell 2012, Pediatrics, DOI:10.1542/peds.2011-2526（Crossref 已核）。
+        跨域声明：证据来自儿科用药场景；「看起来正常所以查不出」这个机制可外推，
+        具体干预措施（双人核对）在软件场景等价物是独立复核，不是同一实验。
+      level: case
+    fix: >-
+      算之前先独立写下预期量级（锚点必须先于计算，事后补锚点无效）；算完与锚点比。
+      量级复核交给独立于生成过程的人或程序——因为「看起来正常」正是自查探测不到它的原因。
+    verifier: >-
+      文字判定表，未实跑：写出任何速率/金额/比例前，若没有事先记录的预期量级 ⇒ 未判定
+      （不能事后补锚点）；实际值偏离事前锚点 ≥10 倍 ⇒ 命中；在 1 倍以内 ⇒ 不成立。
+      副作用：只读。环境预检：锚点必须在计算之前落盘，事后补写的不算。
+    confidence: backed_by_context
+    pass_k_relevant: false
+    triggers:
+      - 数量级
+      - 差十倍
+      - 量级不对
+      - 小数点
+      - 一眼不可能
+      - order of magnitude
+      - tenfold
+      - 速率
+      - 每分钟
+    hazard_type: 逻辑漏洞
+    source_ref: publication-13.bib（2026-11-29 学术检索批次）
+    falsification: >-
+      有事前锚点、偏差在合理范围内，仍被判命中 ⇒ 判定过严；
+      无任何锚点但「结果看起来没问题」就放行 ⇒ 判定过松。

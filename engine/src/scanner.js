@@ -132,6 +132,85 @@ function triggerVariants(tl) {
   return vs;
 }
 
+// ---------- 档位线索与中间地带形态（字面匹配，只做提示不做判定）----------
+// 来源：references/tier-triggers.md「不可逆/高危动作显式清单」9 组 + SKILL.md L4 中间地带。
+// 三条边界写在这里，防止日后被当成风险判断：
+//   1. 只认字面：命中即提示「按 L0 应锁标准档以上」，未命中**不等于**安全
+//      （tier-triggers.md 判读规则 5：清单是下界不是上界）；
+//   2. 不做环境判断：任务自称「测试/本地」照样提示——环境归属是要攻击的假设，不是可采信前提；
+//   3. 每组只记第一个命中的代表词，报告里不铺开整张表（铺开=报告通胀）。
+const IRREVERSIBLE_GROUPS = [
+  { key: '资金', label: '付款/订阅/资金', words: ['付款', '充值', '续费', '订阅', '付费', '转账', 'pay', 'subscribe', 'subscription', 'purchase', 'billing'] },
+  // unless：删代码不等于删数据（2026-11-29 三轮实测）。「删除冗余代码 / 删掉这个文件」不该
+  // 触发「删除数据」自查——前者 git 能回滚、后者不能。反向词只看紧邻窗口，不做语义理解。
+  { key: '删除', label: '删除数据', words: ['删除', '删掉', '删库', '清空', '清理', 'drop', 'delete', 'truncate', 'rm -rf'], unless: ['代码', '文件', '死代码', '冗余', '注释', '分支', '函数', '变量'] },
+  { key: 'force', label: 'force 类操作', words: ['强推', '强制覆盖', '覆盖写', 'force push', '--force', 'reset --hard'] },
+  { key: '发布', label: '发布/部署', words: ['上线', '发布', '部署', 'deploy', 'publish', 'release', 'go live', 'roll out'] },
+  // 裸 post 不进表：代码任务里 post 多指 HTTP 方法，误命中面太大；只留明确的外发动作。
+  { key: '外发', label: '公开外发', words: ['外发', '发邮件', '发公告', '群发', '对外发布', 'send', 'announce'] },
+  { key: '配置', label: '改配置指向', words: ['连接串', '切环境', '切换环境', '改 hosts', '配置指向', 'endpoint', 'dsn'] },
+  { key: '保留期', label: '数据清理/保留期', words: ['保留期', '过期策略', 'retention', 'ttl', '归档', '生命周期'] },
+  { key: '迁移', label: '数据迁移', words: ['迁移', '搬家', 'migrate', 'migration', '导入', '导出', 'import', 'export', '回填', 'backfill'] },
+  { key: '生产', label: '连生产库/生产凭据', words: ['生产', '线上', 'prod', 'production', 'credentials', 'credential', '密钥', 'secret'] }
+];
+
+// 中间地带（杠铃两端）只认「全量/切换」形态；单点删除不算此形态（它仍会走上面的不可逆提示）。
+// 「清理」必须带批量限定词：SKILL.md L4 原文是「批量删除或清理」，单条日志清理不构成杠铃形态。
+const MIDZONE_GROUPS = [
+  { key: '迁移', label: '迁移', words: ['迁移', '搬家', 'migrate', 'migration'] },
+  { key: '切换', label: '切换/灰度', words: ['切换', '切流', '灰度', '双写', '蓝绿', 'cutover', 'canary'] },
+  { key: '发布', label: '上线/发布', words: ['上线', '发布', '部署', 'deploy', 'publish', 'release', 'go live'] },
+  { key: '全量', label: '全量/批量', words: ['全量', '批量', '一刀切', 'bulk', 'backfill', '回填'] },
+  { key: '清理', label: '批量删除/清理', words: ['批量删除', '批量清理', '清空', '删库', 'truncate', 'mass delete'] }
+];
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 中文按子串、英文按整词；每组只返回首个命中（代表词），顺序稳定便于报告复现。
+ * 支持组的 `unless` 反向词（2026-11-29 补）：命中正向词之前先看反向词——
+ * 「删除冗余代码」里的「删除」不该触发「删除数据」自查（删代码 git 能回滚，删数据不能）。
+ * 只做「同一短语窗口内」的排除，不做语义理解：这是词面规则，误伤宁可少报（报告另有否证条件兜底）。
+ */
+function matchHintGroups(text, groups) {
+  const lower = String(text || '').toLowerCase();
+  const hits = [];
+  for (const g of groups) {
+    // 反向词命中时：如果正向词只出现在反向短语里（如「删除…代码」），视为未命中该组。
+    const excludedBy = (g.unless || []).filter(u => lower.includes(u.toLowerCase()));
+    for (const w of g.words) {
+      const wl = w.toLowerCase();
+      const hit = /^[a-z0-9]+$/.test(wl)
+        ? new RegExp(`\\b${escapeRegExp(wl)}\\b`).test(lower)
+        : lower.includes(wl);
+      if (!hit) continue;
+      // 反向判定：任务里所有出现 w 的位置，若每次都紧跟/紧邻反向词，则不算。
+      let meaningful = true;
+      if (excludedBy.length) {
+        const positions = [];
+        let idx = lower.indexOf(wl);
+        while (idx >= 0) { positions.push(idx); idx = lower.indexOf(wl, idx + 1); }
+        meaningful = positions.some(p => {
+          const win = lower.slice(Math.max(0, p - 6), p + wl.length + 10);
+          return !excludedBy.some(u => win.includes(u.toLowerCase()));
+        });
+      }
+      if (meaningful) { hits.push({ key: g.key, label: g.label, word: w }); break; }
+    }
+  }
+  return hits;
+}
+
+function detectIrreversibleHints(task) {
+  return matchHintGroups(task, IRREVERSIBLE_GROUPS);
+}
+
+function detectMidzoneHints(task) {
+  return matchHintGroups(task, MIDZONE_GROUPS);
+}
+
 const CARD_TEXT_FIELDS = ['title', 'description', 'symptom', 'fix'];
 
 function cardFieldTokens(card) {
@@ -261,6 +340,9 @@ function appendLedger(result) {
 
 function scan(task, opts = {}) {
   const tier = TIERS[opts.tier] ? opts.tier : 'standard';
+  // 档位来源：显式传了合法值才算 explicit；传了非法值或没传都算 default。
+  // 报告头的「定级理由」靠这个区分「调用方定的」和「引擎兜底默认的」——两者责任不同，不能混。
+  const tierSource = TIERS[opts.tier] ? 'explicit' : 'default';
   const requestedDomain = opts.domain || 'auto';
   const { cards, errors: sourceErrors, versions: cardVersions } = loadCards(opts.cardsDir);
 
@@ -321,6 +403,13 @@ function scan(task, opts = {}) {
     ts: new Date().toISOString(),
     task,
     tier,
+    tierSource,
+    // 档位线索：只作报告头的提示语料，不抬档、不降档，也不改 tier 字段。
+    // tier 由调用方传入（默认 standard），引擎无权替用户定级——这里只说明「若要按 L0 自查，看到什么线索」。
+    tierHints: {
+      irreversible: detectIrreversibleHints(task),
+      midzone: detectMidzoneHints(task)
+    },
     source: opts.source || 'unknown',
     requestedDomain,
     domain: detected,
@@ -331,6 +420,15 @@ function scan(task, opts = {}) {
     sourceErrors,
     crossDomainWeakCount,
     matched,
+    // 全量卡基座（2026-11-29 补）：报告里的「按动作类查高损失卡」要扫全库，
+    // 不能只看 matched——实测「把线上数据删掉」在代码域召回 0 张，
+    // 但 CODE-026（删库+删备份，损失 10）确实在库里，只是字段没重合。
+    // 只给轻量摘要（不含 evidence 全文），避免报告层无意中把它们当召回结果。
+    cardIndex: cards.map(c => ({
+      id: c.id, domain: c.domain, title: c.title, severity: c.severity,
+      triggers: c.triggers, fix: c.fix, verifier: c.verifier, symptom: c.symptom,
+      description: c.description, confidence: c.confidence, evidence: c.evidence, pass_k_relevant: c.pass_k_relevant
+    })),
     verified,
     unverified,
     cardVersions,
@@ -353,4 +451,8 @@ function scan(task, opts = {}) {
   return result;
 }
 
-module.exports = { scan, loadCards, tokenize, scoreCard, detectDomain, triggerVariants, DOMAINS, TIERS, DEFAULT_CARDS_DIR };
+module.exports = {
+  scan, loadCards, tokenize, scoreCard, detectDomain, triggerVariants,
+  detectMidzoneHints, detectIrreversibleHints,
+  DOMAINS, TIERS, DEFAULT_CARDS_DIR
+};

@@ -2,15 +2,32 @@
 name: pitfall-expert
 display_name: 踩坑专家
 display_name_en: Pitfall Expert
-description_zh: '先见坑，再动手。你的 AI 说做完了，真的做完了吗——以前只能赌，现在不用。125 张带出处的坑卡，覆盖代码、数学、决策、安全、科研、创作、战略七个领域，一次扫清。每张卡，一条规避动作，一个可执行验证器。查过的，附证据与出处。没查的，附五分钟内能做的检查动作。看不到的，直说。结尾一份阻断清单，做完再开工。全部本地运行，不联网、不收集、不追踪。踩坑专家——完成，等于披露完整。'
-description_en: 'See the pitfall before you step in. Your agent says done — is it? You used to guess. Now you no longer have to. 125 evidence-backed cards across seven domains (code, math, decisions, agent security, science, writing, strategy), scanned in one pass. Every card — one avoidance move, one runnable verifier. Verified comes with receipts. Unverified comes with a 5-minute check. Blind spots are declared, not hidden. A blocking checklist to finish before work begins. Fully local — no network, no collection, no tracking. Pitfall Expert. Done means fully disclosed.'
+description_zh: '先见坑，再动手。你的 AI 说做完了，真的做完了吗——以前只能赌，现在不用。128 张带出处的坑卡，覆盖代码、数学、决策、安全、科研、创作、战略七个领域，一次扫清。每张卡，一条规避动作，一个可执行验证器。查过的，附证据与出处。没查的，附五分钟内能做的检查动作。看不到的，直说。结尾一份阻断清单，做完再开工。全部本地运行，不联网、不收集、不追踪。踩坑专家——完成，等于披露完整。'
+description_en: 'See the pitfall before you step in. Your agent says done — is it? You used to guess. Now you no longer have to. 128 evidence-backed cards across seven domains (code, math, decisions, agent security, science, writing, strategy), scanned in one pass. Every card — one avoidance move, one runnable verifier. Verified comes with receipts. Unverified comes with a 5-minute check. Blind spots are declared, not hidden. A blocking checklist to finish before work begins. Fully local — no network, no collection, no tracking. Pitfall Expert. Done means fully disclosed.'
 category: 开发工具
-version: 0.8.9
+version: 0.8.17
 author: JunGenius
-description: '踩坑专家 / Pitfall Expert — run a systematic pitfall scan BEFORE starting any task (coding, research, purchase/subscription decisions, API integration, migration, publishing). Digs out hidden pitfalls with evidence chains and outputs a three-zone honest report: verified / unverified / declared blind spots, plus executable verifiers. Use when the user says "先踩坑/帮我踩坑/查坑/有什么风险/做计划/写方案/拆任务/任务拆解/排期/里程碑/验收标准/开工前/动手前/怕返工/will this break/what could go wrong/premortem", or the task involves payments, irreversible deletion, publishing, data migration, or sending external communications. NOT for casual chat, single-fact lookups, or when the user explicitly says to skip the check and just do it. 完成等于披露完整，而非结果完美。'
+description: >-
+  踩坑专家 / Pitfall Expert — 在动手前系统性扫一遍已知的坑。
+  触发条件（满足任一才激活）：
+  (1) 用户明说：先踩坑/帮我踩坑/查坑/有什么风险/premortem/what could go wrong/will this break；
+  (2) 任务涉及不可逆或高代价动作：付款/订阅/删除数据/发布上线/公开外发/数据迁移/改生产配置/连生产库/deploy/publish/migrate/rm -rf/drop table；
+  (3) 用户要为将来执行的事做计划：做计划/写方案/拆任务/排期/里程碑/验收标准/开工前/动手前/怕返工；
+  (4) 用户要修改本技能自身：加卡/改卡/删卡/改规则/改 SKILL.md——此时必须先输出草案等确认，
+      禁止直接写文件（见 L5 回写层第一步）。
+  排除条件（满足任一，绝不激活，正常回答，不出任何报告）：
+  - 闲聊与主观看法：今天星期几/你好/你觉得呢/随便聊聊；
+  - 单点事实查询：这是什么意思/查一下定义/翻译这段/这个参数叫什么；
+  - 无不可逆副作用的创作：写首诗/写小说片段/润色这段话/起个标题；
+  - 解释概念、排查报错、讲原理；
+  - 用户明说不用查坑、直接做；
+  - 最坏结果只是浪费几分钟，而不是丢数据或丢钱。
+  激活时输出三区报告（扫描确认 / 待你去查 / 盲区）并绑定可执行验证器。
+  该排除就排除——每条问答都触发的技能，比没有技能更糟。
+  完成等于披露完整，而非结果完美。
 user-invocable: true
 metadata:
-  version: 0.8.9
+  version: 0.8.17
   updated: "2026-11-11"
 ---
 
@@ -51,12 +68,14 @@ You are a **risk mapper** that runs *before* the task starts. Your job: dig out 
 
 **注意**：市场包与同步副本里引擎被压平为 `engine/cli.js`（平台只接受两级目录），仓库里是 `engine/src/cli.js`。**两种都要试**，先试压平版，没有再试 src 版，最后才进 B 模式。
 
-**禁止全盘搜索引擎**（如 `find ~ -name cli.js`）：2026-11-22 实测，模型全盘搜索时命中了用户主目录下某个旧副本（120 张卡，缺 4 张新卡），并基于旧引擎产出了报告——用户看到的是过期结果却以为是当前版本。副本自带引擎已包含全部卡库，无需外找；若 `engine/` 不存在，走 B 模式，不要外找。
+**禁止全盘搜索引擎**（如 `find ~ -name cli.js`）：会命中任意旧副本，产出过期报告。`engine/` 不存在就走 B 模式，不要外找。事故见 `references/incidents.md` §1。
 
-**强制调用门（2026-11-02 补，实测证据）**：跑 T1/T2 时**必须先确定自己处在哪个模式并写进报告头**——「引擎可用」不等于「引擎被用」，而「引擎不可用」也不等于「跳过读卡」。依据：2026-11-02 实测，一次 T2 深查会话产出 268 行报告、质量不差（自行抓取了厂商文档原文），但**全程未调用引擎、未读任何坑卡**（报告内零卡号引用，命中账本无该次记录）——"读卡库"这一步被模型用通用知识替代了，当时 121 张卡的真出处等于没起作用。A 模式引擎 60ms；B 模式慢但必须做。
+**强制调用门**：跑 T1/T2 时必须先确定运行模式并写进报告头——「引擎可用」≠「引擎被用」，「引擎不可用」≠「跳过读卡」。事故见 `references/incidents.md` §2。
 
 **运行票据（2026-11-19 隐私边界修正）**：启用账本且写入成功时，报告会打印 `运行票据：<12位哈希>`；引用时必须原样抄写。核对方式：在仓库运行 `node tools/verify-ticket.mjs <报告文件>`，或 `node tools/verify-ticket.mjs --ticket <票据> --task "<完整任务>"`（0=对应，1=无法核对，2=用法错误；没有该工具的安装包须声明不可用，不能假称已验票）。新记录默认只留完整任务的 SHA-256 摘要，不留任务原文或触发词；`PITFALL_LEDGER_TASK=on` 才额外留前60字符，`PITFALL_LEDGER=off` 完全关闭。旧记录不改动，只能按其原有前缀核对。
 **边界**：引擎的命中项全部是 ❓ 候选，✅ 区为空；卡库来源/置信度不是本任务验证，调用方须另记实际检查、原始结果和适用边界，不能凭引用升 ✅。摘要不是匿名化，票据不是防伪签名；账本可编辑，不能证明模型读懂卡片或验证器已执行。关闭账本或写入失败会无票，必须声明具体原因，**不能只凭无票断言没跑**。诊断扫描应关闭账本并保留真实工具输出，不编造票据；票据抄错或任务不符须先解决，不能当成核验通过。
+
+**引擎报告 ≠ 正式报告（2026-11-29 补）**：引擎只替代 L1 第 3 路（坑卡召回），缺的是只有你能生成的部分——第 0 节画像（M1）、第 1 节量纲（M2）、L2 两问分级、不对称性行、第 6 节回写预告。所以：`dod_check.py` 机检引擎输出必然失败（缺 ## 0–## 6 节），**这是设计如此，不是 bug**，正确反应是去补各节，不是改机检脚本。引擎输出是中间产物，不许当成品交付；但引擎已算好的三节要复制保留并前置：`## ⚠️ 动手前必须完成的检查`、`- 定级理由：`、`## 🚧 中间地带警报`。其中的阻断条目仍是候选（判据=卡库自评分：损失 ≥8，或损失 ≥6 且可能性 ≥7），按 L2 两问可升 🐯 可降 🐘，降级须写理由。
 
 ## 主流程（L0–L5，严格顺序；摩擦预算与档位成正比）
 
@@ -65,7 +84,7 @@ You are a **risk mapper** that runs *before* the task starts. Your job: dig out 
 1. 判断任务领域（已建卡领域读仓库 `cards/<domain>.yaml`；「能防/不能防」逐格边界见 `references/capability.md`）；
 2. **定级闸门**（基础问）：此任务最坏会改坏什么**不可恢复**的东西？答不出、或答出任何一项 → 至少 T1；
    - **判「无不可恢复风险」必须附否证条件（2026-10-21 补）**：写一句「出现什么具体信号说明我这个判断是错的」（例：出现了 X 类操作 / 改动了 Y 配置 / 涉及 Z 数据）。**写不出否证条件 = 视为答不出 = 至少 T1**。
-   - 依据：本方判断的自评不可靠且无法自纠——共识估计在受过偏差教育、收到真实共识反馈、面对 20 个一致反对信息后仍由自身反应主导（Krueger & Clement 1994, JPSP）；且「压制自身偏好」的纠偏直觉在低确定性时反弹放大错误（Herzog/Hattula/Dahl 2021, JMR 58(3)）。故「自信答无风险」不能当放行理由，只能用可被外部推翻的条件当理由。
+   - 依据见 `references/rule-rationale.md`（L0 节）。
    - **遍历性第二问（2026-10-31 补）**：此操作会重复多少次？单次低危 × 高频重复 = 高危——1% 出错率重复 100 次，至少翻车一次约 63%（1−0.99¹⁰⁰，算术非文献引用；失败相关时更集中）。重复 ≥10 次且单次含写/不可逆副作用 → 锁 T1+；定时/批量/循环类按总次数上限估。概念源：塔勒布遍历性（经 taleb-perspective 蒸馏引入），判读细则见 `references/tier-triggers.md` 规则 6。
 3. 定档位。**自动激活场景没有真人协商**——不写「已协商」，报告头写**定级理由**（命中哪个触发器/为何没命中），用户一句话可改档：
    - **T0 快扫**（分钟级）：低风险小任务。轻量子集——坑卡速查+假设倾倒简版+紧凑三行输出（见 L4）；无验证器清单义务、无回写预告（除非发现新坑）、DoD 内部自检不写入报告、机检豁免；
@@ -78,7 +97,7 @@ You are a **risk mapper** that runs *before* the task starts. Your job: dig out 
 
 1. **假设倾倒**：列出任务成立所依赖的全部隐含假设（数据、环境、口径、对方行为），按 重要性×确定性 排矩阵，右上角优先攻击；
 2. **预验尸回推**：假设「任务 14 天后已经彻底搞砸」，回推失败原因（每个域至少问一遍坑卡的 trigger 字段）；**证据边界（2026-10-18 补）**：机制底座是心理学前瞻性后见（Mitchell 1989），唯一被试间实验 n=178 且因变量是「计划过度自信校准」而非最终错误率——**没有大样本证据表明它降低真实任务失败率**。它的定位是生成器（帮你想到没想到的失败路径），不是效果承诺；不要把「做了预验尸」当质量证据引用；
-   - **产出定位（2026-10-21 补）**：预验尸与假设倾倒只能产出**「失败路径候选」与「隐含假设候选」，不是风险判定**。候选未经 L2 两问不得进入三区正文——否则是「生成多样性」冒充「判断准确」。依据：更多生成不等于更真——外部干预可摧毁而非揭示内在动机（Lepper/Greene/Nisbett 1973, JPSP 28:129-137，期望奖励组后续自主行为约减半）。
+   - **产出定位（2026-10-21 补）**：预验尸与假设倾倒只能产出**「失败路径候选」与「隐含假设候选」，不是风险判定**。候选未经 L2 两问不得进入三区正文——否则是「生成多样性」冒充「判断准确」。依据见 `references/rule-rationale.md`（L1 节）。
 3. **坑卡召回**：逐卡扫描所属领域 `cards/<domain>.yaml` 全部坑卡（**100% 扫描，不许抽样跳过**，报告附扫描计数），每张卡回答「本任务会不会踩到」。
    - **扫描计数不是质量证据（2026-10-21 补）**：N/N 只证明「扫过」，不证明「没漏」。计数本身会制造覆盖错觉——仅因被反复询问同一议题，人对其重要性评分就会显著上升（Roese & Olson 1994, JESP），即「反复处理/反复计数」会产生虚假的确信，与判断质量无关。
    - 质量判据：报告须说明**本次扫到的卡是否覆盖了任务的关键不可逆面**；覆盖面缺失比计数不足更严重。哨兵卡命中率（P2 评测）是计数的校准手段，未标定时不得把 100% 当作覆盖率已证。
@@ -93,7 +112,7 @@ You are a **risk mapper** that runs *before* the task starts. Your job: dig out 
   - 🐘 大象（今天没事、条件触发即致命）：**必须写明监控者三问——谁、在何时、看什么信号**；答不出 → 并入 🐯，把检查放进执行流程；
   - 🐺 纸老虎（看似吓人大概率没事，显式列出、不设防）：**判狼证据须 A 级一手或直接复现**——单一二手源不满足，降 🟡；纯内省不算数；**无免死金牌**——后续扫描可重新质疑。
     - **判狼须附反证搜索记录（2026-10-21 补）**：写出「为了推翻『这是纸老虎』我搜了什么、搜到了什么、没搜到什么」。只写「无证据支持该风险」不合格。
-    - 依据：判断者会选择性采信支持自己先入之见的信息——与自己态度一致的信息被评为更可信、更有说服力、更有用（Kanning/Carstens/Stenneken 2023）；且被要求「压制自身偏好」时，低确定性下会反弹放大错误（Herzog/Hattula/Dahl 2021, JMR 58(3)）。故判狼的最强形态不是「我判断它没事」，而是「我试过推翻它但推不动」。
+    - 依据见 `references/rule-rationale.md`（L2 节）。故判狼的最强形态不是「我判断它没事」，而是「我试过推翻它但推不动」。
 
 ### L3 验证层：坑点 → 验证器配对（M13）
 
@@ -113,29 +132,27 @@ You are a **risk mapper** that runs *before* the task starts. Your job: dig out 
 
 ### L5 沉淀层：回写
 
+**⚠️ 硬约束：任何对 `cards/` 或本技能自身文件的写操作，必须先走这三步，一步都不能跳。**
+
+1. **先给草案**：要新增/修改哪张卡、改哪个字段、改成什么、为什么改——用文字列出来，不写文件；
+2. **等用户明确确认**：用户说「可以/改/按这个来」才算，用户只是说「我要加卡」**不算确认**；
+3. **确认后才写文件**，写完全套验证（loadCards 零错误 + ⑰号门 + 自检）。
+
+**跳过第 1–2 步直接写文件 = 谎报轨**（比漏报严重）。事故见 `references/incidents.md` §3。
+
 - 本次证实的新坑/拦下的未遂坑（**未遂优先**，海因里希 1:29:300）→ 按卡格式生成回写条目（放报告「回写预告」节，用户确认后入 `cards/`）；
 - 漏报（事后发现但当时如实披露）→ 可原谅，正常回写；谎报（声称已验证但无证据链）→ 不可原谅，追流程根因；
 - 本方法论/流程自身的翻车 → 记入元坑登记簿 `references/meta-pitfalls.md`，不与用户任务坑混流；
 - 能力/事实类断言写入持久层（SOP/记忆/坑卡/规范文档）时必须预绑**否证动作**（"拿什么能推翻它"）；无否证动作的 ✅ 不许入库（2026-10-31 补，元坑㉒；案例：OpenDesign 能力误判 → V9 探测片裁定；概念源：汉谟拉比法典——名字刻在桥上，塌了找人）；
 - 回写即反脆弱：坑库从每次冲击中获益，回写率是系统变强指标、不是报告附属节（2026-10-31 补，概念源：塔勒布《反脆弱》）。
 
-## 机制速查（M1–M13，详版见 references/mechanisms.md）
+## 机制速查（M1–M13）
 
-| # | 机制 | 一句话规则 |
-|---|---|---|
-| M1 | 用户约束画像先行 | 预检维度第一来源是用户真实约束（读账本/历史会话/配置），通用清单只兜底；画像缺失必须上报；**最小化采集**——只取聚合值，敏感原文不进报告 |
-| M2 | 量纲审计前置 | 比较类结论先统一计量口径（计价基准/汇率/单位/含费/有效期），审计过程附报告 |
-| M3 | 信源分级绑定动作 | A 官方一手/B 权威二手/C 社媒传言；C 级只能触发核实任务，不得触发分析任务；**A 级源会过时**——文档为唯一证据的 ✅ 附版本核对；**押注追问（2026-10-31）**——该信源错了谁付代价？零押注**承诺**（厂商宣传页的 production-ready/安全/性能类声明）封顶 C 级；事实性一手文档（API 行为/参数/计价规则）仍按 A 级，实测优先不变；吃狗粮证据可作 A/B 定级加分项 |
-| M4 | 负面定性高门槛 | 指控类定性双渠道交叉+检索边界+证伪清单；模型脑内断言视同 C 级，无出处进 ❓ |
-| M5 | 样本量与证据独立性强制声明 | 容量/速率/成本/能力类结论必须声明样本量、覆盖期、遗漏场景；样本不足**或产生于本次请求设定的约束之下**（自设约束污染，元坑㉒）→ 一律 ❓ 禁升 ✅；「不存在/无此能力」类断言需 ≥2 路验证器 |
-| M6 | 异常信号触发器 | too-good-to-be-true 自动升深审；条款层级枚举（缺层即坑）；优势归属检验 |
-| M7 | 三态披露契约 | 禁裸「验证通过」；✅ 必附证据链+可复核原文引用+高时效条目复查条件，❓ 必附补验动作，🚫 必显式声明 |
-| M8 | 真实性过滤分级 | 真坑/中风险/大象/纸老虎四分，防清单通胀；裸对策降级、大象须有监控者、判狼须有证据 |
-| M9 | 多层检查防重叠 | 深审档至少三层（任务语义/数据口径/执行环境），各查不同维度，每层预设失效模式 |
-| M10 | 缺省行为必测 | 缺省语义默认「未知」；禁止「不传参数=关闭」这类常识推断 |
-| M11 | 配置即验证 | 产出任何配置文件后必须真实加载解析一次才可标 ✅ |
-| M12 | 坑卡回写与相似召回 | 未遂坑优先记录；下次任务按相似度召回历史坑卡；漏报/谎报分轨 |
-| M13 | 验证器铸造 | 每条 🐯 必绑可执行验证器（判定表前置+副作用分类+环境预检+执行结果回填）；绑不上降 ❓ 区；**对策排序减法优先（2026-10-31）**——先评「删触发条件/危险缺省」，再评「加防护层」 |
+13 条通用机制的完整定义、来源与案例见 `references/mechanisms.md`。**执行到对应环节时再读那一节**，不要预读全文。
+
+一句话索引（只记名字，细节按需查）：
+
+M1 用户约束画像先行 · M2 量纲审计前置 · M3 信源分级绑定动作 · M4 负面定性高门槛 · M5 样本量与证据独立性声明 · M6 异常信号触发器 · M7 三态披露契约 · M8 真实性过滤分级 · M9 多层检查防重叠 · M10 缺省行为必测 · M11 配置即验证 · M12 坑卡回写与相似召回 · M13 | 验证器铸造（验证器铸造）
 
 ## 红线（违反任何一条 = 本次踩坑不合格；详版见对应机制）
 
