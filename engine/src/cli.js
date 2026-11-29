@@ -14,12 +14,13 @@ function parseArgs(argv) {
   // tier 初值留 null：只有用户真的写了 --tier 才算「显式指定」。
   // 若这里预填 'standard' 再传给 scan，引擎会把默认档记成「调用方显式指定」——
   // 定级理由就成了假话（谁来定档都分不清，用户也无从知道自己可以改）。
-  const out = { task: '', tier: null, domain: 'auto', cardsDir: null, feedback: false, withTask: false, lang: 'zh', stats: false };
+  const out = { task: '', tier: null, domain: 'auto', cardsDir: null, feedback: false, withTask: false, lang: 'zh', stats: false, full: false };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--feedback') { out.feedback = true; }
     else if (a === '--stats') { out.stats = true; }
+    else if (a === '--full') { out.full = true; }
     else if (a === '--with-task') { out.withTask = true; }
     else if (a === '--tier' && argv[i + 1]) { out.tier = argv[++i]; }
     else if (a === '--domain' && argv[i + 1]) { out.domain = argv[++i]; }
@@ -143,6 +144,7 @@ try {
     process.stdout.write(buildFeedback(result, { withTask: args.withTask }) + '\n');
   } else {
     result.lang = args.lang === 'en' ? 'en' : 'zh';
+    result.full = args.full === true; // ❓ 区默认只展开 5 条，--full 全看
     process.stdout.write(buildReport(result) + '\n');
   }
 } catch (e) {

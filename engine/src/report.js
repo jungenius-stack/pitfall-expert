@@ -91,6 +91,7 @@ const BLOCK_S_MIN = 8;              // 损失上限 ≥8 直接进候选
 const BLOCK_PAIR_S = 6;             // 或：损失 ≥6 且发生率 ≥7
 const BLOCK_PAIR_O = 7;
 const BLOCK_LIST_MAX = 5;           // Li 2013 工作记忆 4±1 chunk：单段超过 5 项就开始漏读（研究二已核）
+const INLINE_CARD_MAX = 5;          // ❓ 区默认展开的卡数；其余折叠成一行（2026-11-30）
 
 /** 英文词要按词边界匹配：子串匹配会让 "import" 命中 "importance"（实测把 RD-023 归进了迁移类）。 */
 function containsWord(hay, w) {
@@ -215,24 +216,44 @@ function whyMatched(s, actionKeys) {
   return '没有具体词重合，按领域默认对照列出';
 }
 
-function cardEntry(s, actionKeys) {
+/**
+ * 卡片条目（2026-11-30 改版：从 7–9 行压到 4–6 行）。
+ *
+ * 原来每张卡有 7 行，其中三行是同一句免责的不同说法：
+ *   「这条来源有多硬」「卡库把握程度」「这次查了没有」——都在说「我没验证」。
+ * 同一件事说三遍，不增加信息，只增加长度。实测 ❓ 区 13 张卡占 17,108 字节，
+ * 是报告变长的主因。研究（AgentIF）说约束/信息越长越难遵循，Stanford 实证说格式零效应。
+ *
+ * 现在保留的：症状（是什么）/ 规避动作（怎么躲）/ 为什么列给你（凭什么相关）。
+ * 合并成一句的：「卡库出处 X（等级 Y），本次未核读；这次没查过」——三层意思一句话说完。
+ * `detail=true` 时把完整出处摊开（极少用，留给「我要看原始链接」的场景）。
+ */
+function cardEntry(s, actionKeys, opts = {}) {
   const c = s.card;
   const lines = [];
   lines.push(`### [${c.id}] ${c.title}`);
   lines.push(`- 症状信号：${c.symptom}`);
-  lines.push(`- 卡库原始来源（本次未核读）：${c.evidence.source}`);
-  lines.push(`- 这条来源有多硬：${LEVEL_LABEL[c.evidence.level] || c.evidence.level}（只说明卡库怎么记的，不代表这次任务查过了）`);
-  if (c.endorsement) {
+  lines.push(`- 规避动作：${c.fix}`);
+  lines.push(`- 为什么列给你：${whyMatched(s, actionKeys)}。**词对上不等于适用**——同一个字可能是两件事（删代码 vs 删数据）`);
+  // 三合一免责 + 一句「查了没有」：前者说出处靠不靠得住，后者说这次动没动手。
+  // 2026-11-30 精简时曾把「这次查了没有」并进出处行，被测试抓住——
+  // 这是报告最关键的一句（这卡到底查没查），不能藏在从句里，必须独立成句。
+  const level = LEVEL_LABEL[c.evidence.level] || c.evidence.level;
+  const src = opts.detail ? c.evidence.source : String(c.evidence.source).slice(0, 60) + (String(c.evidence.source).length > 60 ? '…' : '');
+  lines.push(`- 出处：${src}（${level}；卡库怎么记的，本次未核读）`);
+  lines.push('- 这次查了没有：❓ 没有。只说明任务里出现了相关词，你这条任务会不会踩，还不知道');
+  if (opts.detail && c.endorsement) {
     // 历史背书混有未核归因与“亲读”自称；只展示可追溯链接，不将旧叙述当本次查证。
     const urls = [...new Set(String(c.endorsement).match(/https?:\/\/[^\s<>"\u3000-\u303f\u4e00-\u9fff—]+/g) || [])];
     lines.push(`- 补充出处线索（本次未核读，相关性待核）：${urls.length ? urls.join('；') : '卡库有补充背书记录，但未提取到可追溯网址'}；不据此认可整卡主张`);
   }
-  lines.push(`- 规避动作：${c.fix}`);
-  lines.push(`- 卡库把握程度：${CONFIDENCE_LABEL[c.confidence] || c.confidence}`);
-  lines.push('- 这次查了没有：❓ 没有。只是任务描述里出现了相关词，还没做任何检查，所以不能判断你的任务会不会踩这个坑');
-  lines.push(`- 为什么列给你：${whyMatched(s, actionKeys)}；**词对上不等于适用**——同一个字可能是两件事（删代码 vs 删数据），适不适用看上面的症状信号`);
-  if (c.pass_k_relevant) lines.push('- ⚠️ 要重复跑几次：这类坑一次通过不算数，至少跑 3 次看结果是否稳定');
+  if (c.pass_k_relevant) lines.push('- ⚠️ 这类坑一次通过不算数，至少跑 3 次看结果稳不稳');
   return lines.join('\n');
+}
+
+/** 折叠行：剩下那些卡压成一句话，只列卡号不列标题（标题截断后会变成半个词，反而更难读）。 */
+function foldedLine(rest) {
+  return `（另有 ${rest.length} 条相关度更低的：${rest.map(s => s.card.id).join('、')}。要全看，加 \`--full\`）`;
 }
 
 function buildReport(r) {
@@ -364,6 +385,10 @@ function buildReport(r) {
   L.push('> 卡库里的出处和标签，也不代表这次任务已经查过。你的任务有没有坑，看下面 ❓ 区。');
   L.push('');
 
+  // ❓ 区（2026-11-30 改版）：默认只展开相关性最高的 5 条，其余压成一行。
+  // 依据：实测 13 张卡占 17,108 字节，是报告变长的主因；卡库里第五条之后的
+  // 全是「碰巧含同一个词」的弱相关。研究（AgentIF）说信息越长越难遵循。
+  // 关键：**折叠不等于丢弃**——折叠行列出卡号和标题，`--full` 可全看，且明说不代表不重要。
   L.push(`## ❓ 需要你去查的（${matched.length} 项）`);
   L.push('');
   if (matched.length === 0) {
@@ -384,7 +409,14 @@ function buildReport(r) {
       return byAction + byTrigger;
     };
     const ordered = [...matched].sort((a, b) => strength(b) - strength(a) || b.m.score - a.m.score);
-    for (const s of ordered) L.push(cardEntry(s, actionKeys), '');
+    const shown = r.full === true ? ordered : ordered.slice(0, INLINE_CARD_MAX);
+    const rest = r.full === true ? [] : ordered.slice(INLINE_CARD_MAX);
+    for (const s of shown) L.push(cardEntry(s, actionKeys, { detail: r.full === true }), '');
+    if (rest.length) {
+      L.push(foldedLine(rest), '');
+      L.push('> 折叠的是相关性最低的那些，**不是判定它们不重要**——只是全展开后没人读得完。');
+      L.push('');
+    }
   }
   if (r.tier === 'quick') {
     L.push(`- 档位限制：⚡快扫档不执行任何验证，本次 ${matched.length} 项候选均未验证；需要检查办法请升标准/深审档。`);

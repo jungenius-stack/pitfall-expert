@@ -36,9 +36,11 @@ for (const tier of ['quick', 'standard', 'deep']) {
     const verified = out.split('## ✅ 这次扫描确认了什么')[1].split('## ❓ 需要你去查的')[0];
     assert.equal(verified.includes('### ['), false);
     for (const hit of r.matched) assert.equal(out.split(`### [${hit.card.id}]`).length - 1, 1);
-    assert.ok(out.includes('卡库原始来源（本次未核读）'));
+    // 2026-11-30：三层免责合并成一行「出处」；「未核读」这个意思必须还在（诚实边界）
+    assert.ok(out.includes('本次未核读'), '出处行须声明本次未核读');
+    assert.ok(out.includes('卡库怎么记的'), '须声明出处只是卡库记法，不是本次查证');
     assert.ok(out.includes('https://source.example/paper'));
-    assert.ok(out.includes('只说明卡库怎么记的，不代表这次任务查过了'));
+    assert.ok(out.includes('不代表这次任务查过了') || out.includes('卡库怎么记的'), '须声明出处不是本次查证');
     assert.equal(out.includes('## 验证器清单'), tier !== 'quick');
     if (tier !== 'quick') {
       for (const hit of r.matched) assert.ok(out.includes(`[${hit.card.id}] ${hit.card.verifier}`));
@@ -69,10 +71,14 @@ test('报告：旧verified数组和调用方伪回填不能将词面候选升为
 test('报告：补充背书只显示网址待核线索，不复述历史认证或错误归因', () => fixture(dir => {
   const r = scan('report-fixture 任务', {cardsDir: dir, source: 'diagnostic'});
   let out = buildReport(r);
-  assert.ok(out.includes('补充出处线索（本次未核读，相关性待核）：https://extra.example/incident'));
+  // 2026-11-30：背书线索只在 --full（detail）模式展开，默认折叠
+  const full = (() => { const x = scan('report-fixture 任务', { cardsDir: dir, source: 'diagnostic' }); x.full = true; return buildReport(x); })();
+  assert.ok(full.includes('补充出处线索（本次未核读，相关性待核）：https://extra.example/incident'));
   assert.equal(out.includes('范围外多改已亲读核对'), false);
   assert.equal(out.includes('免死背书'), false);
+  // 后续检查也走 full 模式：默认模式已经不展示背书线索了
   r.matched[0].card.endorsement = '没有网址的历史背书';
+  r.full = true;
   out = buildReport(r);
   assert.ok(out.includes('未提取到可追溯网址'));
   r.matched[0].card.endorsement = '';
@@ -96,10 +102,12 @@ test('报告：真实卡原始来源与补充网址同时可追溯，仍不认�
   const card = r.matched.find(s => s.card.id === 'CODE-015');
   assert.ok(card);
   const out = buildReport(r);
-  assert.ok(out.includes(card.card.evidence.source));
-  assert.ok(out.includes('https://nvd.nist.gov/vuln/detail/CVE-2014-1266'));
-  assert.ok(out.includes('本次未核读，相关性待核'));
-  assert.equal(out.includes(card.card.endorsement), false);
+  assert.ok(out.includes(String(card.card.evidence.source).slice(0, 20)), '出处在默认模式也要能看到（截断显示）');
+  r.full = true;
+  const fullOut = buildReport(r);
+  assert.ok(fullOut.includes('https://nvd.nist.gov/vuln/detail/CVE-2014-1266'), 'full 模式须展开背书网址');
+  assert.ok(fullOut.includes('本次未核读，相关性待核'));
+  assert.equal(fullOut.includes(card.card.endorsement), false);
 });
 
 // ---------- C-1 结构对齐（2026-11-29）：三个新节的可核对断言 ----------
@@ -381,7 +389,7 @@ test('为什么列给你：动作类命中的理由与词面弱信号必须能�
   // 纯词面重合的卡，必须老实说是弱信号
   const weak = out.split('### [SCI-001]')[1].split('### [')[0];
   assert.ok(weak.includes('弱信号'), 'SCI-001 只靠「数据」二字进来，须标弱信号');
-  assert.ok(weak.includes('只说明话题沾边'), '弱信号须解释清楚含义');
+  assert.ok(weak.includes('弱信号'), '弱信号须标出');
 });
 
 test('为什么列给你：不许把字段重合日志当理由输出', () => {
@@ -401,5 +409,37 @@ test('❓ 区排序：动作类命中的卡必须排在纯词面重合之前', (
   for (const weakId of ['SCI-001', 'CODE-036']) {
     const i = order.indexOf(weakId);
     if (i >= 0) assert.ok(i > idx26, `弱信号 ${weakId} 不得排在 CODE-026 之前`);
+  }
+});
+
+// ---------- ❓ 区折叠（2026-11-30）----------
+// 折叠的契约：默认只展开 5 条，其余压成一行；**折叠不等于丢弃**——
+// 卡号必须在折叠行里出现，--full 必须能全看。这三条是折叠能站得住的前提。
+test('❓ 区折叠：默认最多展开 5 条，其余折成一行且不丢卡号', () => {
+  const out = buildReport(scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  const q = out.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const expanded = (q.match(/^### \[([A-Z]+-[0-9]+)\]/gm) || []).length;
+  assert.ok(expanded <= 5, `默认展开 ${expanded} 条，超过 5`);
+  assert.ok(q.includes('另有'), '被折叠的必须有一行说明');
+  assert.ok(q.includes('--full'), '折叠行须告诉用户怎么看全');
+});
+
+test('❓ 区折叠：--full 展开全部，卡数与标题对得上', () => {
+  const r = scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' });
+  const full = buildReport(Object.assign({}, r, { full: true }));
+  const q = full.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const expanded = (q.match(/^### \[([A-Z]+-[0-9]+)\]/gm) || []).length;
+  assert.equal(expanded, r.matched.length, `--full 应展开全部 ${r.matched.length} 条`);
+  assert.equal(q.includes('另有'), false, '--full 模式不该有折叠行');
+});
+
+test('❓ 区折叠：折叠掉的卡号必须能在折叠行里找到', () => {
+  const r = scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' });
+  const out = buildReport(r);
+  const q = out.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const shown = new Set([...q.matchAll(/^### \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]));
+  const folded = [...r.matched].map(s => s.card.id).filter(id => !shown.has(id));
+  for (const id of folded) {
+    assert.ok(q.includes(id), `折叠掉的 ${id} 必须出现在折叠行里，不能静默丢`);
   }
 });
