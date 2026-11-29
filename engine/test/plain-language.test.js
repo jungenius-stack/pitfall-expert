@@ -91,7 +91,7 @@ const REAL_CARDS = path.join(__dirname, '../../cards');
 test('C-1 新节：定级理由、中间地带、前置节都用日常说法', () => {
   const out = buildReport(scan('把生产库的用户数据迁移到新库，全量切换', {tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic'}));
   assert.ok(out.includes('定级理由'));
-  assert.ok(out.includes('中间地带警报'));
+  assert.ok(out.includes('先小范围试') || out.includes('先小范围试，再放量'));
   assert.deepEqual(findJargon(out), [], 'C-1 新节不得引入黑话');
   // 严重度必须用自解释的词，不能退回 S/O/D 或 RPN 简称。
   assert.equal(/\bS\/?O\/?D\b/.test(out), false, '不得用 S/O/D 简称');
@@ -102,16 +102,7 @@ test('C-1 新节：定级理由、中间地带、前置节都用日常说法', (
   assert.ok(block.includes('通用水位线'), '前置节须说明这是通用水位线，不是本任务判定');
 });
 
-test('C-2 新节：假设倾倒与预验尸也用日常说法', () => {
-  const out = buildReport(scan('把生产库的用户数据迁移到新库，全量切换', {tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic'}));
-  assert.ok(out.includes('假设倾倒'));
-  assert.ok(out.includes('预验尸'));
-  assert.deepEqual(findJargon(out), [], 'C-2 新节不得引入黑话');
-  // 「预验尸」「假设倾倒」本身是方法论术语，但 SKILL.md 允许报告正文用技能术语；
-  // 这里只要求紧跟一句白话解释，避免用户完全不知道要干什么。
-  assert.ok(out.includes('14 天后已经彻底搞砸'), '预验尸须有白话解释');
-  assert.ok(out.includes('没人说出口'), '假设倾倒须有白话解释');
-});
+// 2026-11-30：C-2（假设倾倒/预验尸）已删，本测试同步移除。
 
 test('C-1 新节：卡图层不暗示「归类=适用」，也不暗示已证实', () => {
   const cards = [{

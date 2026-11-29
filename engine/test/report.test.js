@@ -345,16 +345,18 @@ test('C-1 定级理由：CLI 不带 --tier 时必须记为默认，不得冒充�
   assert.ok(explicit.includes('🔬 深审'), '显式档须真的生效');
 });
 
-test('C-1 中间地带：只对迁移/切换/全量/批量形态触发，且不冒充安全判定', () => {
+test('迁移/切换类提醒：只在该形态出现，且是一句能照做的话', () => {
+  // 2026-11-30：从「中间地带警报」压成一句话（用户裁决：有用，但原来的理由来自书不是事故）。
+  // 断言只锁「该出现时出现、不该出现时不出现、说的是能照做的事」——不再要求「杠铃/金丝雀」这些读书词。
   for (const task of ['把用户数据迁移到新库，全量切换', '批量删除三个月前的日志', 'deploy to production with canary']) {
     const out = buildReport(scan(task, { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-    assert.ok(out.includes('## 🚧 中间地带警报'), `「${task}」应触发中间地带警报`);
-    assert.ok(out.includes('金丝雀'), '警报须给出第三种形态');
-    assert.ok(out.includes('不构成对本任务安全性的判断'), '警报不得冒充安全判定');
+    assert.ok(out.includes('先小范围试，再放量'), `「${task}」应给这句提醒`);
+    assert.equal(out.includes('中间地带警报'), false, '旧标题不该回流');
+    assert.equal(out.includes('杠铃'), false, '读书词不该回流');
   }
   for (const task of ['写一篇关于旅行的博客文章', '帮我算一下这个报价表的总金额', '写个脚本清理一下旧日志']) {
     const out = buildReport(scan(task, { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-    assert.equal(out.includes('中间地带警报'), false, `「${task}」不应触发（单条清理不是批量形态）`);
+    assert.equal(out.includes('先小范围试'), false, `「${task}」不应触发`);
   }
 });
 
@@ -364,64 +366,6 @@ test('C-1 中间地带：「清理」必须带批量限定词', () => {
   assert.ok(detectMidzoneHints('批量清理旧日志').length > 0, '批量清理才算');
 });
 
-// ---------- C-2 假设倾倒 + 预验尸（2026-11-29，交接文档选项 A：空节）----------
-// 这两节的核心契约是「**空着**」——空节本身是提醒。所以断言的重点不是「有内容」，
-// 而是「有节 + 明确声明为空 + 不编造假设/失败路径」。反过来测才不会把 bug 当成功。
-test('C-2 空节：标准/深审档出两节，且都明确声明「为空」', () => {
-  for (const tier of ['standard', 'deep']) {
-    const out = buildReport(scan('把生产库数据迁移到新表', { tier, cardsDir: REAL_CARDS, source: 'diagnostic' }));
-    assert.ok(out.includes('## 📝 假设倾倒'), `${tier} 须有假设倾倒节`);
-    assert.ok(out.includes('**本节为空——引擎不生成假设。**'), `${tier} 须声明该节为空`);
-    assert.ok(out.includes('## 📝 预验尸'), `${tier} 须有预验尸节`);
-    assert.ok(out.includes('**本节为空——引擎不生成失败路径。**'), `${tier} 须声明该节为空`);
-    assert.ok(out.includes('14 天'), '预验尸须写明 14 天设定');
-  }
-});
-
-test('C-2 空节：快扫档只出简版假设倾倒，不出预验尸（T0 轻量子集）', () => {
-  const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'quick', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(out.includes('## 📝 假设倾倒（简版，待你补）'), '快扫档须有简版');
-  assert.equal(out.includes('预验尸'), false, '快扫档不含预验尸（SKILL.md L0 轻量子集）');
-});
-
-test('C-2 脚手架只放引擎真持有的前提，不冒充用户的任务假设', () => {
-  const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  const section = out.split('## 📝 假设倾倒')[1].split('## 📝 预验尸')[0];
-  // 这些是引擎真能核对的：领域判定把握、只看到一句话、卡库覆盖边界、无卡领域。
-  assert.ok(section.includes('把握'), '须披露领域判定把握');
-  assert.ok(section.includes('只看了你这一句任务描述'), '须披露只看到任务描述');
-  assert.ok(section.includes('张卡可对照'), '须披露卡库覆盖边界');
-  assert.ok(section.includes('没有坑卡'), '须披露未建卡领域');
-  // 不能把自己没有的信息写成事实。注意：「对方会怎么做」是提问清单里的词，合法；
-  // 要禁的是陈述式断言（「对方会按时交付」这类）。
-  assert.equal(section.includes('数据量是'), false, '不得编造数据量');
-  assert.equal(/对方(会|将)[^？?，。]{0,8}(交付|同意|配合|按时)/.test(section), false, '不得替用户断言对方行为');
-});
-
-test('C-2 预验尸：给出提问材料但不给答案，且标明候选定位', () => {
-  const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  const section = out.split('## 📝 预验尸')[1].split('## 🚫 盲区声明')[0];
-  assert.ok(section.includes('如果这个真发生了，复盘会怎么写'), '须给提问句式，而不是现成答案');
-  assert.ok(section.includes('生产库'), '须用命中的触发词当提问材料');
-  const tail = out.split('## 📝 预验尸')[1];
-  assert.ok(tail.includes('不是风险判定'), '须声明候选定位');
-  assert.ok(tail.includes('L2 两问'), '须声明候选要过 L2 才进三区');
-});
-
-test('C-2 预验尸：无命中时说明没有提问材料，不静默留白', () => {
-  const out = buildReport(scan('写一篇关于旅行的博客文章', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(out.includes('## 📝 预验尸'), '无命中也要出节');
-  assert.ok(out.includes('没有命中任何触发词'), '无材料须说明，不能静默');
-});
-
-test('C-2 空节：不得因「补空节」把空节算成已执行内容', () => {
-  // 反向断言：节标题存在 ≠ 内容存在。这两节里不许出现任何像「结论」的断言。
-  const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  const both = out.split('## 📝 假设倾倒')[1].split('## 🚫 盲区声明')[0];
-  for (const banned of ['由此可知', '综上', '风险在于', '可能的失败路径是', '主要假设是']) {
-    assert.equal(both.includes(banned), false, `空节不得出现结论式措辞：${banned}`);
-  }
-});
 
 // ---------- 「为什么列给你」+ ❓ 区排序（2026-11-29 补，研究 §5.3）----------
 // 研究：预检工具只输出「有风险」而不解释为什么，价值会被严重低估。

@@ -42,9 +42,9 @@ test('场景1 代码域：CSV 汇总任务命中空值卡与 CSV 卡', () => {
   assert.ok(report.includes('- 定级理由：'), '报告头须含定级理由');
   assert.ok(report.indexOf('## ⚠️ 动手前必须完成的检查') < report.indexOf('## ✅ 这次扫描确认了什么'),
     '阻断待办必须在扫描确认区之前');
-  // C-2：这两节是「空节提示」，必须有节且标明为空。
-  assert.ok(report.includes('## 📝 假设倾倒'), '报告须含假设倾倒节');
-  assert.ok(report.includes('## 📝 预验尸'), '报告须含预验尸节');
+  // 2026-11-30：假设倾倒/预验尸两节已删（用户裁决「记不清有没有用」），断言同步移除。
+  assert.equal(report.includes('假设倾倒'), false, '删掉的节不得回流');
+  assert.equal(report.includes('预验尸'), false, '删掉的节不得回流');
 });
 
 test('场景2 数学域：整除证明命中循环论证与逻辑跳跃卡', () => {
@@ -175,10 +175,9 @@ test('场景7 MCP stdio 冒烟：initialize / tools/list / tools/call 全链路'
     // C-1：经 MCP 真实返回的文本必须也带新三节，不能只在 buildReport 单测里成立。
     assert.ok(text.includes('## ⚠️ 动手前必须完成的检查'), 'MCP 报告须含阻断待办前置');
     assert.ok(text.includes('- 定级理由：'), 'MCP 报告须含定级理由');
-    // C-2：空节必须真的走到 MCP 客户端，且自带「本节为空」声明。
-    assert.ok(text.includes('## 📝 假设倾倒'), 'MCP 报告须含假设倾倒节');
-    assert.ok(text.includes('**本节为空——引擎不生成假设。**'), 'MCP 报告须声明该节为空');
-    assert.ok(text.includes('## 📝 预验尸'), 'MCP 报告须含预验尸节');
+    // 2026-11-30：两节已删，MCP 输出里也不得出现。
+    assert.equal(text.includes('假设倾倒'), false, 'MCP 输出不得含已删的节');
+    assert.equal(text.includes('预验尸'), false, 'MCP 输出不得含已删的节');
 
     const bad = await send({
       jsonrpc: '2.0', id: 4, method: 'tools/call',
