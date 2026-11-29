@@ -422,3 +422,40 @@ test('C-2 空节：不得因「补空节」把空节算成已执行内容', () =
     assert.equal(both.includes(banned), false, `空节不得出现结论式措辞：${banned}`);
   }
 });
+
+// ---------- 「为什么列给你」+ ❓ 区排序（2026-11-29 补，研究 §5.3）----------
+// 研究：预检工具只输出「有风险」而不解释为什么，价值会被严重低估。
+// 但引擎只能回答「哪个词对上了」，不能回答「你为什么有风险」——所以断言只锁前者，
+// 并锁住「不许把匹配日志伪装成风险解释」。
+test('为什么列给你：动作类命中的理由与词面弱信号必须能区分', () => {
+  const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  const seg = out.split('### [CODE-026]')[1].split('### [')[0];
+  assert.ok(seg.includes('为什么列给你'), '卡片条目须有这一行');
+  assert.ok(seg.includes('这类动作'), 'CODE-026 靠动作类进来，理由须说动作，不能说成弱信号');
+  assert.equal(seg.includes('弱信号'), false, '不得把动作类命中降级成弱信号');
+
+  // 纯词面重合的卡，必须老实说是弱信号
+  const weak = out.split('### [SCI-001]')[1].split('### [')[0];
+  assert.ok(weak.includes('弱信号'), 'SCI-001 只靠「数据」二字进来，须标弱信号');
+  assert.ok(weak.includes('只说明话题沾边'), '弱信号须解释清楚含义');
+});
+
+test('为什么列给你：不许把字段重合日志当理由输出', () => {
+  const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.equal(out.includes('命中依据：字段重合'), false, '旧的黑话格式不得回流');
+  assert.ok(out.includes('词对上不等于适用'), '须紧跟「词对上≠适用」，防用户误读');
+});
+
+test('❓ 区排序：动作类命中的卡必须排在纯词面重合之前', () => {
+  const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  const q = out.split('## ❓ 需要你去查的')[1];
+  const order = [...q.matchAll(/^### \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]);
+  const idx26 = order.indexOf('CODE-026');
+  assert.ok(idx26 >= 0, 'CODE-026 应在 ❓ 区');
+  assert.ok(idx26 <= 1, `动作类命中的 CODE-026 必须排在前两位（实际第 ${idx26 + 1}，顺序：${order.slice(0, 4).join(',')}）`);
+  // 弱信号卡不得排在它前面
+  for (const weakId of ['SCI-001', 'CODE-036']) {
+    const i = order.indexOf(weakId);
+    if (i >= 0) assert.ok(i > idx26, `弱信号 ${weakId} 不得排在 CODE-026 之前`);
+  }
+});

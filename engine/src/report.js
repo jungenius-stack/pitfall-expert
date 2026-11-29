@@ -179,7 +179,43 @@ function tierReasonLine(r) {
   return `- 定级理由：${parts.join('；')}`;
 }
 
-function cardEntry(s) {
+/**
+ * 「为什么列给你」——只回答引擎真能回答的那一层（2026-11-29 补）。
+ *
+ * 原来这里写的是 `命中依据：字段重合：title/description/symptom/fix（数据）`——
+ * 那是匹配过程的日志，用户读不出「这跟我有什么关系」。研究（采用漏斗 §5.3）说：
+ * 预检工具只输出「有风险」而不解释为什么，价值会被严重低估。
+ *
+ * 但也不能反过来假装能回答「你为什么有风险」——那是判断，引擎只做词面匹配。
+ * 所以这句只写引擎知道的事实：任务里哪个词，对上了这张卡的哪个词。
+ * 并紧跟一句「词对上≠适用」，因为「删除代码」和「删除数据」共享一个「删」字，
+ * 语义却相反——这正是 2026-11-29 修掉的那个误报的成因，值得直接告诉用户。
+ */
+function whyMatched(s, actionKeys) {
+  const trig = s.m.triggerHits || [];
+  // 先看它是不是靠「动作类」进来的（前置清单那条路径）——那比词面重合强得多，
+  // 不能因为 triggerHits 为空就说成「弱信号」。实测 CODE-026 在「把线上数据删掉」里
+  // 触发词 0 命中（它的 triggers 是「删库」「备份」这类短语），但分类命中删除类、
+  // 进了前置清单第一名。两者都算「为什么列给你」，但理由完全不同，不能写混。
+  // actionKeys 是 [{key,label,selfcheck}] 对象数组（不是字符串），必须取 key 再比——
+  // 2026-11-29 实测踩过：直接 includes(k) 拿字符串比对象永远 false，
+  // 于是所有卡都退化成「弱信号」，「为什么列给你」这句变成了一句错的解释。
+  const keys = (actionKeys || []).map(h => (h && h.key) || h);
+  const cls = keys.length ? cardActionClasses(s.card).filter(k => keys.includes(k)) : [];
+  if (cls.length) {
+    return `你的任务里有「${cls.join('、')}」这类动作，这张卡讲的正是这个动作（按前缀清单的分类对上来）`;
+  }
+  if (trig.length) {
+    return `你的任务里有「${trig.join('」「')}」，这张卡的触发词里也有`;
+  }
+  const toks = s.m.sampleTokens || [];
+  if (toks.length) {
+    return `你的任务和这张卡都提到了「${toks.slice(0, 3).join('」「')}」这类词（弱信号，只说明话题沾边）`;
+  }
+  return '没有具体词重合，按领域默认对照列出';
+}
+
+function cardEntry(s, actionKeys) {
   const c = s.card;
   const lines = [];
   lines.push(`### [${c.id}] ${c.title}`);
@@ -194,12 +230,7 @@ function cardEntry(s) {
   lines.push(`- 规避动作：${c.fix}`);
   lines.push(`- 卡库把握程度：${CONFIDENCE_LABEL[c.confidence] || c.confidence}`);
   lines.push('- 这次查了没有：❓ 没有。只是任务描述里出现了相关词，还没做任何检查，所以不能判断你的任务会不会踩这个坑');
-  const reasons = [];
-  if (s.m.triggerHits.length) reasons.push(`触发词命中：${s.m.triggerHits.join('、')}`);
-  if (s.m.matchedFields.length) {
-    reasons.push(`字段重合：${s.m.matchedFields.join('/')}${s.m.sampleTokens.length ? `（${s.m.sampleTokens.slice(0, 5).join('、')}）` : ''}`);
-  }
-  lines.push(`- 命中依据：${reasons.join('；') || '领域默认对照'}`);
+  lines.push(`- 为什么列给你：${whyMatched(s, actionKeys)}；**词对上不等于适用**——同一个字可能是两件事（删代码 vs 删数据），适不适用看上面的症状信号`);
   if (c.pass_k_relevant) lines.push('- ⚠️ 要重复跑几次：这类坑一次通过不算数，至少跑 3 次看结果是否稳定');
   return lines.join('\n');
 }
@@ -215,7 +246,7 @@ function buildReport(r) {
   if (en) {
     // 卡正文仍为中文；英文对照必须同时说明证据标签与任务验证的区别。
     L.push('');
-    L.push('> **Read this in English**: the card library (128 cards) is originally written in Chinese, so card bodies below stay in Chinese. Structure — `✅ 已查证区` = **verified for this task** (empty: this engine does not execute verifiers); `❓ 未验证区` = **unverified candidates**, including cards labeled backed_by_context; `🚫 盲区` = **declared blind spots**; `验证器清单` = **verifier list** (proposed checks, not executed here). Source links and evidence labels are library metadata, not sources inspected during this scan or proof that a pitfall applies. Field labels: 任务=task, 领域判定=domain routing, 扫描范围=cards scanned, 症状信号=symptom, 规避动作=mitigation, 卡库置信度=library confidence, 命中依据=why matched.');
+    L.push('> **Read this in English**: the card library (128 cards) is originally written in Chinese, so card bodies below stay in Chinese. Structure — `✅ 已查证区` = **verified for this task** (empty: this engine does not execute verifiers); `❓ 未验证区` = **unverified candidates**, including cards labeled backed_by_context; `🚫 盲区` = **declared blind spots**; `验证器清单` = **verifier list** (proposed checks, not executed here). Source links and evidence labels are library metadata, not sources inspected during this scan or proof that a pitfall applies. Field labels: 任务=task, 领域判定=domain routing, 扫描范围=cards scanned, 症状信号=symptom, 规避动作=mitigation, 卡库置信度=library confidence, 为什么列给你=why this card is listed (word match only, not proof it applies).');
   }
   L.push('');
   L.push(`- 任务：${r.task}`);
@@ -336,7 +367,18 @@ function buildReport(r) {
       L.push('下面这些是**你或调用方要执行**的检查。做了就记下原始结果，没做就保持 ❓——别凭这份报告直接放行。');
       L.push('');
     }
-    for (const s of matched) L.push(cardEntry(s), '');
+    // 排序（2026-11-29 补）：动作类命中 > 触发词命中 > 纯词面重合。
+    // 原来纯按 score 排，实测「把线上数据删掉」的前三条是 CODE-036/SCI-001/CODE-044——
+    // 它们只是碰巧含「数据」二字，和删数据毫无关系；真正该先看的 CODE-026 排第四。
+    // 排序错了等于没解释「为什么列给你」：用户先看到的都是弱相关的。
+    const keys = actionKeys.map(h => h.key);
+    const strength = s => {
+      const byAction = cardActionClasses(s.card).some(k => keys.includes(k)) ? 2 : 0;
+      const byTrigger = (s.m.triggerHits || []).length > 0 ? 1 : 0;
+      return byAction + byTrigger;
+    };
+    const ordered = [...matched].sort((a, b) => strength(b) - strength(a) || b.m.score - a.m.score);
+    for (const s of ordered) L.push(cardEntry(s, actionKeys), '');
   }
   if (r.tier === 'quick') {
     L.push(`- 档位限制：⚡快扫档不执行任何验证，本次 ${matched.length} 项候选均未验证；需要检查办法请升标准/深审档。`);
