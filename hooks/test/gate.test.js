@@ -96,7 +96,11 @@ test('UserPromptSubmit：候选不进已查证区，值班规则不把卡库来�
     encoding: 'utf8'
   });
   assert.strictEqual(r.status, 0);
-  assert.ok(r.stdout.includes('## ✅ 已查证区（0 项）'));
+  // 2026-11-30：报告的 ✅ 区自 11-23 起改名为「这次扫描确认了什么」；
+  // 这条断言一直没同步（hooks 测试不在 engine 那套里，我发版前漏跑）。现在对齐实际输出。
+  assert.ok(r.stdout.includes('## ✅ 这次扫描确认了什么'), '须有扫描确认区');
+  // 核心契约不能丢：候选不得被当成已验证
+  assert.equal(r.stdout.includes('## ✅ 已查证区'), false, '旧的「已查证区」标题不该回流');
   assert.ok(r.stdout.includes('候选卡均为 ❓ 未验证'));
   assert.ok(!r.stdout.includes('✅ 区命中项执行时逐条规避'));
 });

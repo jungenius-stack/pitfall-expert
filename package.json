@@ -1,6 +1,6 @@
 {
   "name": "pitfall-expert",
-  "version": "0.8.20",
+  "version": "0.8.21",
   "description": "Catch the known pitfalls before your agent starts — 128 evidence-backed pitfall cards across seven domains, three-zone honest reports (verified / unverified / declared blind spots) plus executable verifiers. Skill + MCP engine + hooks.",
   "license": "MIT",
   "type": "commonjs",
@@ -62,9 +62,10 @@
   "scripts": {
     "start": "node engine/src/index.js",
     "scan": "node engine/src/cli.js",
-    "test": "npm --prefix engine test",
+    "test": "node --test $(find . -name \"*.test.js\" -not -path \"*/node_modules/*\" | sort)",
     "selfcheck": "sh skills/pitfall-expert/scripts/selfcheck.sh",
-    "gate": "node eval/gate.js"
+    "gate": "node eval/gate.js",
+    "test:engine": "npm --prefix engine test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
