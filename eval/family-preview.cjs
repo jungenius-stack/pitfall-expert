@@ -24,7 +24,11 @@ function buildFamilyPreview(result, cards) {
   }
   const baseline = buildReport(result);
   const start = `## ❓ 需要你去查的（${ids.length} 项）`;
-  const end = '## 🚫 盲区声明';
+  // 2026-11-30：报告标题从「盲区声明」改成「这次看不到什么」（用户不懂「盲区」）。
+  // 这里同时认两种，历史报告和新报告都能解析。
+  const ENDS = ['## 🚫 这次看不到什么', '## 🚫 盲区声明'];
+  const end = ENDS.find(e => baseline.includes(e));
+  if (!end) throw Error('报告分区或实验标记有歧义');
   if (baseline.includes(MARK) || baseline.split(start).length !== 2 || baseline.split(end).length !== 2) {
     throw Error('报告分区或实验标记有歧义');
   }

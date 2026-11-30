@@ -27,7 +27,7 @@ for (const c of cases) {
     const {baseline, candidate} = buildFamilyPreview(r, r.matched.map(s => s.card).concat(lib.filter(c => !r.matched.some(s => s.card.id === c.id))));
     assert.equal(JSON.stringify(r), snapshot);
     assert.equal(stripPreview(candidate), baseline);
-    assert.equal(candidate.slice(candidate.indexOf('## 验证器清单')), baseline.slice(baseline.indexOf('## 验证器清单')));
+    assert.equal(candidate.slice(candidate.indexOf('## 具体怎么查')), baseline.slice(baseline.indexOf('## 具体怎么查')));
     assert.ok(candidate.includes('## ✅ 这次扫描确认了什么'));
     for (const s of r.matched) {
       assert.equal(candidate.split(`### [${s.card.id}]`).length - 1, 1);
@@ -46,7 +46,7 @@ for (const c of cases) {
       assert.equal(candidate.includes('### [FX-CHILD]'), false);
     }
     if (c.id === 'both') {
-      const checks = candidate.slice(candidate.indexOf('## 验证器清单'));
+      const checks = candidate.slice(candidate.indexOf('## 具体怎么查'));
       for (const card of cards) assert.equal(checks.split(card.verifier).length - 1, 1);
       const folded = candidate.split('<details>')[1].split('</details>')[0];
       assert.ok(folded.includes(cards[0].fix));
@@ -78,7 +78,7 @@ test('母子预览：缺命中卡、重复命中、伪标题或分区边界均�
   assert.throws(() => buildFamilyPreview(r, []));
   for (const tier of ['quick', 'deep']) assert.throws(() => buildFamilyPreview({...r, tier}, lib));
   assert.throws(() => buildFamilyPreview({...r, matched: [...r.matched, r.matched[0]]}, lib));
-  for (const marker of ['\n### [FX-INJECTED] 假标题\n', '\n## 🚫 盲区声明\n', '\n<!-- family-preview --> injected\n']) {
+  for (const marker of ['\n### [FX-INJECTED] 假标题\n', '\n## 🚫 这次看不到什么\n', '\n<!-- family-preview --> injected\n']) {
     const old = lib[0].symptom;
     try {lib[0].symptom += marker; assert.throws(() => buildFamilyPreview(r, lib));}
     finally {lib[0].symptom = old;}

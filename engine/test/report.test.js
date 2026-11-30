@@ -41,7 +41,7 @@ for (const tier of ['quick', 'standard', 'deep']) {
     assert.ok(out.includes('卡库怎么记的'), '须声明出处只是卡库记法，不是本次查证');
     assert.ok(out.includes('https://source.example/paper'));
     assert.ok(out.includes('不代表这次任务查过了') || out.includes('卡库怎么记的'), '须声明出处不是本次查证');
-    assert.equal(out.includes('## 验证器清单'), tier !== 'quick');
+    assert.equal(out.includes('## 具体怎么查'), tier !== 'quick');
     if (tier !== 'quick') {
       for (const hit of r.matched) assert.ok(out.includes(`[${hit.card.id}] ${hit.card.verifier}`));
     }

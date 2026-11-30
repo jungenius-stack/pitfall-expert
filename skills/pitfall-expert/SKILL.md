@@ -5,7 +5,7 @@ display_name_en: Pitfall Expert
 description_zh: '先见坑，再动手。你的 AI 说做完了，真的做完了吗——以前只能赌，现在不用。128 张带出处的坑卡，覆盖代码、数学、决策、安全、科研、创作、战略七个领域，一次扫清。每张卡，一条规避动作，一个可执行验证器。查过的，附证据与出处。没查的，附五分钟内能做的检查动作。看不到的，直说。结尾一份阻断清单，做完再开工。全部本地运行，不联网、不收集、不追踪。踩坑专家——完成，等于披露完整。'
 description_en: 'See the pitfall before you step in. Your agent says done — is it? You used to guess. Now you no longer have to. 128 evidence-backed cards across seven domains (code, math, decisions, agent security, science, writing, strategy), scanned in one pass. Every card — one avoidance move, one runnable verifier. Verified comes with receipts. Unverified comes with a 5-minute check. Blind spots are declared, not hidden. A blocking checklist to finish before work begins. Fully local — no network, no collection, no tracking. Pitfall Expert. Done means fully disclosed.'
 category: 开发工具
-version: 0.8.23
+version: 0.8.24
 author: JunGenius
 description: >-
   踩坑专家 / Pitfall Expert — 在动手前系统性扫一遍已知的坑。
@@ -27,7 +27,7 @@ description: >-
   完成等于披露完整，而非结果完美。
 user-invocable: true
 metadata:
-  version: 0.8.23
+  version: 0.8.24
   updated: "2026-11-11"
 ---
 
@@ -167,12 +167,12 @@ M2 量纲审计前置 · M3 信源分级绑定动作 · M4 负面定性高门槛
 **本技能是「用一次的工具」，不是整段对话的身份。**
 
 1. **报告交付即结束**：给出报告后立即回到用户原本的说话方式与语气；不复述内部术语、不延续"值班/老司机"人格、不主动追加风险清单。
-2. **说人话**：报告之外一律用日常词。要提内部说法（三区、真坑、纸老虎之类）时，先用一句大白话解释。
+2. **说人话，报告正文也不例外**：报告和对话一律用日常词。内部说法（三区、真坑、纸老虎、M1–M13、L0–L5、DoD）只在你自己的推理里用，不许写进给用户看的字。
 3. **留存不等于继续**：卡片、编号、术语只在报告内有效；用户没重新要求，不再主动提起踩坑话题。
 4. **重新触发才恢复**：再次需要扫描时由用户重新说「先踩坑/查坑」等触发词，或领域明显涉及不可逆操作时按 description 激活——不靠"上次用过"自动延续。
 5. **创意类任务默认不激活**：纯创作、润色、改句、想意象等无不可逆面的任务不主动触发；创意域卡覆盖仅「设定/设定前后一致性」一侧（6 张），不要用通用机制给创作建议打包票。
 
-**报告正文仍然允许使用技能术语**——那是交付物；本条约束的是报告之外的对话语气与主动续接。
+**报告正文也要说人话（2026-11-30 删掉了「报告正文允许用术语」这个豁免）。** 原来那条豁免等于给唯一的交付物开了后门：用户只看报告，报告里的术语就是全部术语。实测证据：改之前报告里有「档位」「定级理由」「盲区声明」，用户一个都看不懂，而可读性测试一直是绿的（它只防手写的 14 个词）。现在由 `engine/test/plain-language.test.js` 从本文件的加粗词与 emoji 术语里**自动抽取**词表来守，改文档即改检测口径。
 
 ## 完成标准（DoD 五条，产出报告后自检）
 

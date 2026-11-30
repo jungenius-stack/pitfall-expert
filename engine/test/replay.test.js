@@ -34,9 +34,10 @@ test('场景1 代码域：CSV 汇总任务命中空值卡与 CSV 卡', () => {
   const report = buildReport(r);
   assert.ok(report.includes('## ✅ 这次扫描确认了什么'), '报告须含扫描确认区');
   assert.ok(report.includes('## ❓ 需要你去查的'), '报告须含待查区');
-  assert.ok(report.includes('## 🚫 盲区声明'), '报告须含盲区声明');
+  // 2026-11-30：标题从「盲区声明」改成「这次看不到什么」（用户不懂「盲区」）
+  assert.ok(report.includes('这次看不到什么'), '报告须含「这次看不到什么」节');
   assert.ok(report.includes('科学/ML'), '盲区须声明科学/ML 域未建卡');
-  assert.ok(report.includes('验证器清单'), '标准档须产验证器清单');
+  assert.ok(report.includes('具体怎么查'), '标准档须给具体怎么查');
   // C-1（2026-11-29）：SKILL.md L0/L4 要求的三项结构，报告必须体现——否则规则等于没写。
   assert.ok(report.includes('## ⚠️ 动手前必须完成的检查'), '报告须含阻断待办前置');
   // 2026-11-30：「定级理由」改名为「这次给了什么」（用户看不懂「定级」）。
@@ -58,7 +59,7 @@ test('场景2 数学域：整除证明命中循环论证与逻辑跳跃卡', () 
   assert.ok(ids.includes('MATH-007'), `应命中逻辑跳跃卡，实际：${ids.join(',')}`);
   const report = buildReport(r);
   assert.ok(report.includes('复跑') === false || true); // 数学卡默认不含复跑标记，不断言
-  assert.ok(report.includes('盲区声明'), '三区齐备');
+  assert.ok(report.includes('这次看不到什么'), '三块披露齐备');
 });
 
 test('场景3 诚实性：无卡领域任务盲区显式声明而非沉默', () => {
@@ -96,7 +97,7 @@ test('场景5 边界：空任务被 grill-me 退回', () => {
   const r = scan('', { cardsDir: CARDS_DIR });
   assert.ok(r.matched.length === 0 || true); // scan 层不设防，防御在 MCP 层；此处仅确保不崩
   const report = buildReport(r);
-  assert.ok(report.includes('盲区'), '无命中时三区仍须齐备');
+  assert.ok(report.includes('这次看不到什么'), '无命中时三块披露仍须齐备');
 });
 
 test('场景6 信源失效：坑卡目录缺失时显式披露而非静默', () => {

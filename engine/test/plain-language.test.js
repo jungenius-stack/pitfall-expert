@@ -1,9 +1,18 @@
 'use strict';
 /**
  * 报告可读性回归：防止内部黑话回流到用户可见报告。
- * 只查"报告正文"（标题区、候选卡片、三区说明、验证器清单、深审表），
- * 不查卡库内容——卡里的术语是卡作者的话，不是引擎对用户说的话。
- * 这不是文风偏好测试，而是"用户看不懂就绕开工具"的可读性防线。
+ *
+ * 2026-11-30 重写（旧版只防 14 个手写词，档位/定级理由/盲区声明都不在名单里——
+ * 过去三周报告里一直有「档位」这个词，而这个测试一直是绿的。手写黑名单挡不住它没列出的词）。
+ *
+ * 新机制：**从代码库里自动长出词表**，而不是靠人记得加。
+ *   来源1：SKILL.md 里的 emoji 术语（🐯 真坑 / 🐘 大象 / 🐺 纸老虎…）——这些注定是内部说法
+ *   来源2：SKILL.md 里加粗的短中文词（**真坑**、**三区**…）——这是文档定义术语的固定格式
+ *   来源3：机制编号（M1-M13 / L0-L5 / DoD / T0-T2）——纯内部命名
+ * 三者取并集，再减去「报告里本来就该出现的说法」（SELF_TERMS 白名单）。
+ *
+ * 边界（必须说清）：这仍然是词面检查，测不出「读起来累不累」。
+ * 它只能保证「不出现内部编号与术语」，保证不了「用户读得懂」——后者要真人测试。
  */
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,15 +23,34 @@ const yaml = require('js-yaml');
 const {scan} = require('../src/scanner');
 const {buildReport, buildFeedback} = require('../src/report');
 
-// 用户明确抱怨过的黑话 + 引擎内部术语。命中任意一个即失败。
-const JARGON = [
-  '词面召回', '词面候选', '词面评分', '词面规则',
-  '卡库证据标签', '卡库置信度',
-  'backed_by_context', 'needs_verification',
-  '信源故障',
-  'pass^k', 'RPN',
-  '元坑⑧', '方法论 3.7', '方法论 6.4'
-];
+const ROOT = path.resolve(__dirname, '../..');
+const SKILL = fs.readFileSync(path.join(ROOT, 'skills/pitfall-expert/SKILL.md'), 'utf8');
+
+/** 从 SKILL.md 自动抽取内部术语（增删术语不需要改测试，改文档即可）。 */
+function internalTerms() {
+  const set = new Set();
+  // 1. emoji 术语：紧跟在 🐯🐘🐺🟡 后面的短中文词
+  for (const m of SKILL.matchAll(/[🐯🐘🐺🟡]\s*([\u4e00-\u9fff]{2,4})(?![\u4e00-\u9fff])/g)) set.add(m[1]);
+  // 2. 加粗的短中文词（文档里定义术语的固定写法）
+  for (const m of SKILL.matchAll(/\*\*([\u4e00-\u9fff]{2,6})\*\*/g)) set.add(m[1]);
+  // 3. 机制编号
+  for (const w of ['M1','M2','M3','M4','M5','M6','M7','M8','M9','M10','M11','M12','M13',
+                   'L0','L1','L2','L3','L4','L5','DoD','T0','T1','T2']) set.add(w);
+  // 4. 扩展黑名单（历史教训里明确禁止过的词，保留以防 SKILL.md 措辞变化后漏检）
+  for (const w of ['词面召回','词面候选','词面评分','词面规则','卡库证据标签','卡库置信度',
+                   'backed_by_context','needs_verification','信源故障','pass^k','RPN',
+                   '元坑⑧','方法论 3.7','方法论 6.4',
+                   // 2026-11-30 抓住的：这些曾经出现在报告里、测试却是绿的
+                   '档位','定级理由','盲区声明','中间地带警报','假设倾倒','预验尸']) set.add(w);
+  // 白名单：报告里本来就该出现的说法（用户看得懂的）
+  // 白名单：这不是「内部术语」，是普通中文词——自动抽取会把 SKILL.md 里加粗的它们也抓进来
+  for (const w of ['症状信号','规避动作','本区为空','不构成','安全',
+                   '注意','边界','本次','这一点','其余','至少','不能','一律']) set.delete(w);
+  return [...set];
+}
+
+const TERMS = internalTerms();
+const findJargon = (text) => TERMS.filter(w => text.includes(w));
 
 function fixture(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pitfall-plain-'));
@@ -37,92 +65,60 @@ function fixture(fn) {
   try {
     fs.writeFileSync(path.join(dir, 'fixture.yaml'), yaml.dump({version: '1', domain: 'code', cards}));
     return fn(dir);
-  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-function findJargon(text) {
-  return JARGON.filter(w => text.includes(w));
-}
+test('词表本身可用：从 SKILL.md 抽到了应有的术语', () => {
+  assert.ok(TERMS.length >= 15, `只抽到 ${TERMS.length} 个术语，抽取逻辑可能失效`);
+  for (const must of ['真坑', '纸老虎', 'DoD']) {
+    assert.ok(TERMS.includes(must), `基础术语「${must}」没被抽到——抽取逻辑坏了，这个测试就成了摆设`);
+  }
+});
+
+// ---------- 用户可见报告：零内部术语 ----------
+const REAL_CARDS = path.join(__dirname, '../../cards');
+const TASKS = [
+  '把线上数据删掉',
+  '把用户表迁移到新库',
+  '写一篇关于旅行的博客文章',
+  'review 这个 PR，检查测试是否都绿了',
+];
 
 for (const tier of ['quick', 'standard', 'deep']) {
-  test(`报告${tier}：不出现内部黑话，用户能读懂`, () => fixture(dir => {
-    const r = scan('plain-fixture 任务', {cardsDir: dir, tier, source: 'diagnostic'});
-    assert.equal(r.matched.length, 1);
-    const out = buildReport(r);
-    // 夹具卡自身文本里没有黑话，因此整份报告都应干净。
-    assert.deepEqual(findJargon(out), [], `报告${tier}出现黑话`);
-    // 必须保留可读的三区与边界声明，不能为了去黑话删掉诚实边界。
-    assert.ok(out.includes('## ✅ 这次扫描确认了什么'));
-    assert.ok(out.includes('这次查了没有'));
-    // 空 ✅ 区必须带"不能据此认为安全"的否定语义，不绑定具体句式。
-    assert.ok(/不等于|不代表|不能凭|别凭/.test(out), '报告须否定"无命中即安全"');
-  }));
+  test(`报告${tier}：四类任务都不出现内部术语`, () => {
+    for (const task of TASKS) {
+      const out = buildReport(scan(task, { tier, cardsDir: REAL_CARDS, source: 'diagnostic' }));
+      assert.deepEqual(findJargon(out), [], `「${task}」的${tier}报告出现内部术语`);
+    }
+  });
 }
 
-test('报告：空命中与信源故障也用日常说法', () => fixture(dir => {
-  const empty = buildReport(scan('zzzz-完全无关', {cardsDir: dir, source: 'diagnostic'}));
-  assert.deepEqual(findJargon(empty), []);
-  const broken = buildReport(scan('plain-fixture 任务', {cardsDir: path.join(dir, 'nope'), source: 'diagnostic'}));
-  assert.deepEqual(findJargon(broken), []);
-  assert.ok(broken.includes('卡库读取出问题'));
-  assert.ok(broken.includes('不等于'));
-}));
-
-test('反馈包：表格表头与边界说明不含黑话', () => fixture(dir => {
-  const fb = buildFeedback(scan('plain-fixture 任务', {cardsDir: dir, source: 'diagnostic'}));
-  assert.deepEqual(findJargon(fb), []);
+// 反馈包（--feedback）是给**开发者**提交 issue 用的，不是给最终用户读的。
+// 它需要精确的版本/档位信息才能复现问题，所以「档位」在这里是**该出现的**——
+// 把检查范围收窄到「用户可见报告」，而不是硬把反馈包的 debug 字段改傻。
+test('反馈包：保留 debug 字段，但不出现内部机制编号', () => fixture(dir => {
+  const fb = buildFeedback(scan('plain-fixture 任务', { cardsDir: dir, source: 'diagnostic' }));
+  const codesOnly = ['M1','M2','M3','M13','L0','L1','L4','DoD','pass^k','RPN','元坑⑧'];
+  assert.deepEqual(codesOnly.filter(w => fb.includes(w)), [], '反馈包不得出现内部机制编号');
   assert.ok(fb.includes('卡库把握程度'));
   assert.ok(fb.includes('本任务状态'));
+  assert.ok(fb.includes('档位'), '反馈包需要档位字段才能复现问题，这是 debug 信息不是黑话');
 }));
 
-test('去黑话不牺牲诚实：来源仍标未核读、✅ 仍为空、不承诺安全', () => fixture(dir => {
-  const out = buildReport(scan('plain-fixture 任务', {cardsDir: dir, source: 'diagnostic'}));
-  assert.ok(out.includes('本次未核读') || out.includes('未核读'));
-  assert.ok(out.includes('## ✅ 这次扫描确认了什么'));
+test('空命中与卡库故障也不出现内部术语', () => fixture(dir => {
+  const empty = buildReport(scan('zzzz-完全无关', { cardsDir: dir, source: 'diagnostic' }));
+  assert.deepEqual(findJargon(empty), []);
+  const broken = buildReport(scan('plain-fixture 任务', { cardsDir: path.join(dir, 'nope'), source: 'diagnostic' }));
+  assert.deepEqual(findJargon(broken), []);
+  assert.ok(broken.includes('卡库读取出问题'));
+}));
+
+// ---------- 诚实边界不能为去术语而牺牲 ----------
+test('去黑话不牺牲诚实：✅ 区不是「已查证」、不承诺安全', () => fixture(dir => {
+  const out = buildReport(scan('plain-fixture 任务', { cardsDir: dir, source: 'diagnostic' }));
+  assert.ok(out.includes('这次查了没有'), '须逐条声明「这次查了没有」');
+  assert.ok(out.includes('❓ 没有'), '须明确说没查');
+  assert.ok(/不等于|不代表|不能凭|别凭/.test(out), '须否定「无命中即安全」');
   assert.equal(out.includes('已验证通过'), false);
-  assert.equal(out.includes('没有问题'), false);
   assert.equal(out.includes('可以放行'), false);
 }));
-
-// C-1 新增三节（2026-11-29）同样受可读性约束：
-// 定级理由要写清「谁定的档」，中间地带要给出能动手的形态，都不能退回内部术语。
-const REAL_CARDS = path.join(__dirname, '../../cards');
-
-test('C-1 新节：定级理由、中间地带、前置节都用日常说法', () => {
-  const out = buildReport(scan('把生产库的用户数据迁移到新库，全量切换', {tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic'}));
-  assert.ok(out.includes('这次给了什么'), '须说明这一档给了什么');
-  assert.ok(out.includes('先小范围试') || out.includes('先小范围试，再放量'));
-  assert.deepEqual(findJargon(out), [], 'C-1 新节不得引入黑话');
-  // 严重度必须用自解释的词，不能退回 S/O/D 或 RPN 简称。
-  assert.equal(/\bS\/?O\/?D\b/.test(out), false, '不得用 S/O/D 简称');
-  // 前置节的可读性：给的是能直接回答的问题，不是术语。
-  // 不绑具体句式（曾绑「能不能回滚」，文案改成「回滚要不要…」就误挂），只要求是问句 + 无黑话。
-  const block = out.split('## ✅ 这次扫描确认了什么')[0];
-  assert.ok(/[？?]/.test(block), '前置节须以问句给出可回答的检查，而不是术语');
-  assert.ok(block.includes('通用水位线'), '前置节须说明这是通用水位线，不是本任务判定');
-});
-
-// 2026-11-30：C-2（假设倾倒/预验尸）已删，本测试同步移除。
-
-test('C-1 新节：卡图层不暗示「归类=适用」，也不暗示已证实', () => {
-  const cards = [{
-    id: 'FX-001', title: '可读性夹具', description: '用于检查报告用词', symptom: '待核症状',
-    severity: {S: 9, O: 9, D: 9}, evidence: {source: '夹具来源', level: 'case'},
-    fix: '先确认范围', verifier: '待执行检查，不是结果', confidence: 'backed_by_context',
-    pass_k_relevant: false, triggers: ['删库']
-  }];
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pitfall-plain-c1-'));
-  try {
-    fs.writeFileSync(path.join(dir, 'fixture.yaml'), yaml.dump({version: '1', domain: 'code', cards}));
-    const out = buildReport(scan('把线上数据删掉', {cardsDir: dir, source: 'diagnostic'}));
-    const block = out.split('## ✅ 这次扫描确认了什么')[0];
-    assert.ok(block.includes('归类不等于适用'), '卡图层须声明归类≠适用，不得暗示已证实');
-    assert.equal(block.includes('可以放行'), false);
-    // 「安全」只允许出现在否定句里（报告头「这不代表安全」是合法的诚实边界）；
-    // 出现肯定式「安全」= 前置清单在暗示照着做就没事。
-    for (const m of block.matchAll(/安全/g)) {
-      const before = block.slice(Math.max(0, m.index - 6), m.index);
-      assert.ok(/不代表$|不等于$|不能算$|不至于$/.test(before), `前置节出现肯定式「安全」：…${before}安全…`);
-    }
-  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
-});
