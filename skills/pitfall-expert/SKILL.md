@@ -5,7 +5,7 @@ display_name_en: Pitfall Expert
 description_zh: '先见坑，再动手。你的 AI 说做完了，真的做完了吗——以前只能赌，现在不用。128 张带出处的坑卡，覆盖代码、数学、决策、安全、科研、创作、战略七个领域，一次扫清。每张卡，一条规避动作，一个可执行验证器。查过的，附证据与出处。没查的，附五分钟内能做的检查动作。看不到的，直说。结尾一份阻断清单，做完再开工。全部本地运行，不联网、不收集、不追踪。踩坑专家——完成，等于披露完整。'
 description_en: 'See the pitfall before you step in. Your agent says done — is it? You used to guess. Now you no longer have to. 128 evidence-backed cards across seven domains (code, math, decisions, agent security, science, writing, strategy), scanned in one pass. Every card — one avoidance move, one runnable verifier. Verified comes with receipts. Unverified comes with a 5-minute check. Blind spots are declared, not hidden. A blocking checklist to finish before work begins. Fully local — no network, no collection, no tracking. Pitfall Expert. Done means fully disclosed.'
 category: 开发工具
-version: 0.8.24
+version: 0.8.25
 author: JunGenius
 description: >-
   踩坑专家 / Pitfall Expert — 在动手前系统性扫一遍已知的坑。
@@ -27,7 +27,7 @@ description: >-
   完成等于披露完整，而非结果完美。
 user-invocable: true
 metadata:
-  version: 0.8.24
+  version: 0.8.25
   updated: "2026-11-11"
 ---
 
@@ -151,6 +151,43 @@ You are a **risk mapper** that runs *before* the task starts. Your job: dig out 
 一句话索引（只记名字，细节按需查）：
 
 M2 量纲审计前置 · M3 信源分级绑定动作 · M4 负面定性高门槛 · M5 样本量与证据独立性声明 · M6 异常信号触发器 · M7 三态披露契约 · M8 真实性过滤分级 · M9 多层检查防重叠 · M10 缺省行为必测 · M11 配置即验证 · M12 坑卡回写与相似召回 · M13 | 验证器铸造（验证器铸造）
+
+## 两条来自 pstack 的硬规矩（2026-11-30 补，出处见每节末）
+
+> 来源：Lauren Tan（poteto）开源的 pstack，cursor/plugins 仓库，2 万星。
+> 只挑了对本技能直接有效的两条，没有照搬它的架构——它是「写代码的质量」，我们是「动手前的风险」。
+> 这两条都不是新概念，是**把已经知道的事变成不能跳过的一步**。
+
+### 一、同一类修法失败两次，先停手写前提（attack the premise）
+
+**触发条件**：连续两个以上「基于同一个想法的修法」都失败（撞同一堵墙、被同一个测试反复打回）。
+
+**这时候不许写第三个修法。** 先做三步：
+
+1. **把前提写下来**——那一个「所有失败修法都假定为真」的句子，一句话。
+2. **测它**：找一个「如果这个前提是假的，结果会不一样」的观察，去做这个观察。
+3. **看失败怎么分布的**，不只看失败有多大。如果某一类情况总是落在输的那边，改「是什么把它放到了那里」，而不是加一个「事后帮它擦屁股」的机制。
+
+**前提写完、测完，才允许写下一个修法。**
+
+**代价案例**：本技能阻断判据改过四轮，共用一个错误前提「引擎能判断卡和任务有关」。
+第二轮失败时就该停手测前提，实际拖到第四轮。
+
+### 二、说出这个数字是什么（explain the number）
+
+**触发条件**：报告或结论里出现任何测出来的数字——误报率、命中率、耗时、通过率、行数、条数。
+
+**每个数字必须带三样东西，缺一样就不许把它当结论用**：
+
+1. **样本量**——在几个任务/几次运行上测的；样本小于 10 明说「不足以下结论」。
+2. **波动范围**——换个环境/换一天/换一台机器，这个数会不会变；变多少。
+3. **限制因素**——是什么在卡住这个数。**从实际运行里拿证据（计数、profile），不许靠读代码猜。**
+
+另外，**先写决定再跑测量**：说清「什么结果会让我改变当前做法」，以及「小于多少的变化属于噪音」。
+跑出来的差异还没噪音大，就不算数。
+
+**代价案例**：「误报率 0%」只在 5 个自造任务上测过；「31ms」是本机读 128 张 yaml 的时间。
+数字没错，说的时候没带这三样。
 
 ## 红线（违反任何一条 = 本次踩坑不合格；详版见对应机制）
 

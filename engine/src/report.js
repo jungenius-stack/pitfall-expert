@@ -288,9 +288,19 @@ function buildReport(r) {
     L.push('> **Read this in English**: the card library (128 cards) is originally written in Chinese, so card bodies below stay in Chinese. Structure — `✅ 已查证区` = **verified for this task** (empty: this engine does not execute verifiers); `❓ 未验证区` = **unverified candidates**, including cards labeled backed_by_context; `🚫 盲区` = **declared blind spots**; `验证器清单` = **verifier list** (proposed checks, not executed here). Source links and evidence labels are library metadata, not sources inspected during this scan or proof that a pitfall applies. Field labels: 任务=task, 领域判定=domain routing, 扫描范围=cards scanned, 症状信号=symptom, 规避动作=mitigation, 卡库置信度=library confidence, 为什么列给你=why this card is listed (word match only, not proof it applies).');
   }
   L.push('');
-  L.push(`- 任务：${r.task}`);
+  // 任务行加显式边界标记（2026-11-30 第五次修验票时定）。
+  // 为什么必须加：任务原文可以包含任何字符串——包括「- 领域判定：」（真元数据的样子）、
+  // 「运行票据：`abc`」（票行的样子）、空行。实测过五种「从文本猜边界」的算法，全部在某些输入上失败。
+  // 根本原因是格式本身有歧义。所以不猜了，加标记：
+  //   ⟦TASK⟧<原文>⟦/TASK⟧
+  // 两个标记都是任务原文几乎不可能包含的字符组合（Unicode 数学括号）。
+  // 验票工具优先用标记切；老报告没有标记时退回旧的启发式（并如实说明降级）。
+  L.push(`- 任务：⟦TASK⟧${r.task}⟦/TASK⟧`);
   L.push(`- 领域判定：${r.domain ? (DOMAINS[r.domain] || r.domain) : '没判出来'}（把握：${r.domainConfidence}${r.domainBasis ? '；' + r.domainBasis : ''}）`);
-  L.push(`- 扫描范围：已加载 ${r.cardsLoaded} 张坑卡，逐条对照率 100%（${coverageLine(r.coverage)}）`);
+  // 「说出这个数字是什么」（2026-11-30，pstack explain-the-number）：
+  // 128 这个数带三个元信息——它是什么、波动在哪、限制是什么。
+  L.push(`- 扫了多少：本地卡库 ${r.cardsLoaded} 张，全部过了一遍（${coverageLine(r.coverage)}）。` +
+    `这个数只跟你装的是哪个版本的卡库有关，和任务难度无关；**它证明「扫过」，不证明「扫到了」**`);
   // 运行票据：2026-11-30 从报告正文撤下（用户裁决「记不清它防过什么」）。
   // 但**底裤留着**：账本、ticket 签发、tools/verify-ticket.mjs 全部保留。
   // 理由：删票据要连带删 32 条断言 + 一个验证工具 + 账本 schema，等于用「报告少两行」
@@ -362,7 +372,7 @@ function buildReport(r) {
         const { S, O } = s.severity;
         const cls = cardActionClasses(s).filter(k => actionKeys.some(h => h.key === k));
         L.push(`${i + 1}. [${s.id}] ${s.title} — ${oneLiner(s)}`);
-        L.push(`   - 归到「${cls.join('、')}」类，卡库判损失 ${S}/10、发生可能性 ${O}/10；**归类不等于适用**，你的任务会不会踩还看 ❓ 区的症状信号`);
+        L.push(`   - 归到「${cls.join('、')}」类。卡库里人工打的「出事多严重 ${S}/10、多容易发生 ${O}/10」——**这是编卡的人拍的，不是测出来的，也没有样本量**；归类不等于适用，你的任务会不会踩还看 ❓ 区的症状信号`);
       });
       if (sel.cards.length > shown.length) L.push(`\n> 只列前 ${BLOCK_LIST_MAX} 条：更长的清单用户当天做不完。完整清单见 ❓ 区。`);
     } else {
@@ -379,7 +389,7 @@ function buildReport(r) {
       L.push('**差一档、按门槛没进清单的卡**（供你判断，不作为前置项）：');
       L.push('');
       sel.nearMiss.forEach(c => {
-        L.push(`- [${c.id}] ${c.title} — 损失 ${c.severity.S}/10、可能性 ${c.severity.O}/10（门槛是损失 ≥8，或损失 ≥6 且可能性 ≥7）；你要觉得它沾边就自己去 ❓ 区看`);
+        L.push(`- [${c.id}] ${c.title} — 卡库人工分：严重 ${c.severity.S}/10、可能 ${c.severity.O}/10（门槛是严重 ≥8，或严重 ≥6 且可能 ≥7；分数是编卡人拍的，不是测的）；你觉得它沾边就自己去 ❓ 区看`);
       });
     }
   }
@@ -393,14 +403,19 @@ function buildReport(r) {
   L.push('## ✅ 这次扫描确认了什么');
   L.push('');
   const scannedDomains = Object.keys(r.coverage).length;
-  L.push(`- 逐条比对 **${r.cardsLoaded} 张**坑卡，覆盖 ${scannedDomains} 个领域，逐条对照率 100%`);
+  // 2026-11-30：「逐条对照率 100%」会被读成「100% 准确」，实际只是「每张都拿去比了一遍」。
+  // explain-the-number：说出这个数字到底在测什么。
+  L.push(`- 把 **${r.cardsLoaded} 张**坑卡逐张拿去比了一遍，覆盖 ${scannedDomains} 个领域。`);
+  L.push('  这个「全部比过」只说明流程完整，**不说明准确率**——比了多少张和判对多少张是两件事（见下方盲区）');
   L.push(`- 从库里筛出 **${matched.length} 条**与本次任务相关的候选${matched.length === 0 ? '（本次没有匹配到）' : ''}`);
   if (matched.length > 0) {
     const listed = matched.slice(0, 5).map(s => s.card.id).join('、');
     L.push(`  主要命中：${listed}${matched.length > 5 ? ` 等 ${matched.length} 条` : ''}`);
   }
   L.push(`- 领域判定：${r.domain ? (DOMAINS[r.domain] || r.domain) : '未能判定'}（把握：${r.domainConfidence}）`);
-  if (r.showTicket === true && r.ticket) L.push(`- 运行票据：\`${r.ticket}\`（可核对本次确实执行，不是模型自称）`);
+  // 2026-11-30：删掉这里的第二行票据（报告头已经有一行）。
+  // 两行 `- 运行票据：` 会让验票器无法判断哪一行是真的——验票器要求唯一。
+  // 票据是「这次确实执行」的凭据，一份报告只该有一个。
   L.push('');
   L.push('> ⚠️ 以上确认的是**"这次扫描做了什么"**（扫了多少、筛出哪些、跑了没有），**不是"你的任务安全"**。');
   L.push('> 卡库里的出处和标签，也不代表这次任务已经查过。你的任务有没有坑，看下面 ❓ 区。');

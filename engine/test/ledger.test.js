@@ -106,8 +106,10 @@ test('验票：真实报告、多行与两端空白的任务可核对，缺任�
   assert.equal(verify(home,[file]).status,0);
   fs.writeFileSync(file,`运行票据：\`${r.ticket}\`\n`);
   assert.equal(verify(home,[file]).status,1);
+  // 任务以单个 \r 结尾（老格式下这个 \r 会和换行拼成 CRLF，无法区分）。
+  // 2026-11-30 加了 ⟦TASK⟧ 边界标记后，这类任务也能精确还原——标记内的一切都是任务原文。
   fs.writeFileSync(file,scan(home,'连接池\r').report);
-  assert.equal(verify(home,[file]).status,0);
+  assert.equal(verify(home,[file]).status,0,'有边界标记后，含裸 \r 的任务必须能精确核对');
 }));
 
 test('验票：旧记录只认完整存储前缀，重复/损坏摘要不能降级绕过', () => fixture(home => {

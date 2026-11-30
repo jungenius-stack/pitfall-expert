@@ -46,20 +46,64 @@ if (args[0] === '--ticket') {
   let text;
   try { text = fs.readFileSync(args[0], 'utf8'); }
   catch { die('报告文件不存在或不可读'); }
-  // 未签发/坏票头也参与计数，不能跳过真实头后借正文内嵌的旧票通过。
-  const headers = [...text.matchAll(/^- 领域判定[：:][^\r\n]*(\r?\n)- 扫描范围[：:][^\r\n]*\r?\n- 运行票据[：:]([^\r\n]*)/gm)];
-  if (headers.length !== 1) fail('报告无唯一可核对票据头；可能关闭记录、写入失败或文本有歧义，不能据此判断未运行。');
-  const header = headers[0];
-  ticket = header[2].match(/^[ \t]*`?([0-9a-f]{12})`?(?=\s|[（(]|$)/)?.[1];
+  // 定位逻辑（2026-11-30 第二次重写）：
+  // 旧版要求「领域判定 / 扫描范围 / 运行票据」三行**连续**出现——任何一行改名都会断链。
+  // 实际撞过两次：一次是票据挪位置，一次是「扫描范围」改名成「扫了多少」。
+  // 同一个前提失败两次就该换前提（pstack: attack the premise）。新前提：
+  //   **只认两行——唯一的「- 任务：」和唯一的「- 运行票据：」，中间隔什么不管。**
+  // 这样报告头怎么改文案都不影响验票。
+  //
+  // 仍然拒绝的：多于一行的票据行（正文里嵌入旧票）。
+  const ticketLines = [...text.matchAll(/^- 运行票据[：:]([^\r\n]*)/gm)];
+  if (ticketLines.length !== 1) {
+    fail(ticketLines.length === 0
+      ? '报告未签发可核对票据；不能据此判断未运行。'
+      : `报告出现 ${ticketLines.length} 行「运行票据」，无法确定哪一行是真的；不能据此判断未运行。`);
+  }
+  const ticketLine = ticketLines[0];
+  ticket = ticketLine[1].match(/^[ \t]*`?([0-9a-f]{12})`?(?=\s|[（(]|$)/)?.[1];
   if (!ticket) fail('报告未签发可核对票据；不能据此判断未运行。');
-  const start = text.slice(0, header.index).match(/^- 任务[：:]/m);
-  if (start) {
-    // 用元数据自身的换行约定移除分隔符，保留原任务末尾的独立CR和其他空白。
-    task = text.slice(start.index + start[0].length, header.index);
-    if (!task.endsWith(header[1])) fail('任务与报告头分隔格式有歧义。');
-    task = task.slice(0, -header[1].length);
-    // 文件经编辑器转为CRLF时仅提供显式披露的回退；命令行任务仍严格字节匹配。
-    if (header[1] === '\r\n') normalizedTask = task.replace(/\r\n/g, '\n');
+
+  // 任务：**优先用显式边界标记**，没有标记才退回启发式。
+  //
+  // 2026-11-30 定稿。前五版都在猜边界，全部失败——因为它们共用一个被证伪的前提：
+  // 「报告文本足以唯一确定任务在哪结束」。任务原文可以含「- 领域判定：」、含「运行票据：`x`」、
+  // 含空行——任何基于文本特征的推断都会在某些输入上错。
+  //
+  // 所以报告生成时加标记：`- 任务：⟦TASK⟧<原文>⟦/TASK⟧`。
+  // 标记用 Unicode 数学括号（⟦⟧），任务原文里几乎不可能出现，且成对出现便于校验。
+  //
+  // 老报告（v0.8.24 及之前）没有标记 → 退回「到第一条 - 领域判定：为止」的启发式，
+  // 并**如实声明这是降级路径**（含伪造元数据的任务在旧格式下仍可能失败，这是格式缺陷不是bug）。
+  const taskLines2 = [...text.matchAll(/^- 任务[：:]/gm)];
+  if (taskLines2.length !== 1) {
+    fail(taskLines2.length === 0
+      ? '缺少完整任务，不能只凭存在同号票据判通过。'
+      : `报告出现 ${taskLines2.length} 行「- 任务：」，无法确定哪一行是真的；不能据此判断未运行。`);
+  }
+  const start = taskLines2[0];
+  if (start.index > ticketLine.index) fail('任务行在票据行之后，报告头顺序异常。');
+  {
+    const bodyStart = start.index + start[0].length;
+    const marked = text.slice(bodyStart).match(/^⟦TASK⟧([\s\S]*?)⟦\/TASK⟧/);
+    if (marked) {
+      // 主路径：显式标记，无歧义
+      task = marked[1];
+      if (task.includes('\r\n')) normalizedTask = task.replace(/\r\n/g, '\n');
+    } else {
+      // 降级路径：老格式。到第一条「- 领域判定：」为止。
+      // 这条路径在任务原文含「- 领域判定：」时会失败——如实失败，不静默通过。
+      const after = text.slice(bodyStart);
+      const m = after.match(/\r?\n- 领域判定[：:]/);
+      if (m) {
+        task = after.slice(0, m.index);
+        if (task.includes('\r\n')) normalizedTask = task.replace(/\r\n/g, '\n');
+      } else {
+        task = text.slice(bodyStart, ticketLine.index);
+        if (task.endsWith('\r\n')) task = task.slice(0, -2);
+        else if (task.endsWith('\n')) task = task.slice(0, -1);
+      }
+    }
   }
 }
 if (!/^[0-9a-f]{12}$/.test(ticket || '')) die('票据须为12位小写十六进制');
