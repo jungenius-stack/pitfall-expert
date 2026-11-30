@@ -37,6 +37,14 @@ test('场景1 代码域：CSV 汇总任务命中空值卡与 CSV 卡', () => {
   assert.ok(report.includes('## 🚫 盲区声明'), '报告须含盲区声明');
   assert.ok(report.includes('科学/ML'), '盲区须声明科学/ML 域未建卡');
   assert.ok(report.includes('验证器清单'), '标准档须产验证器清单');
+  // C-1（2026-11-29）：SKILL.md L0/L4 要求的三项结构，报告必须体现——否则规则等于没写。
+  assert.ok(report.includes('## ⚠️ 动手前必须完成的检查'), '报告须含阻断待办前置');
+  assert.ok(report.includes('- 定级理由：'), '报告头须含定级理由');
+  assert.ok(report.indexOf('## ⚠️ 动手前必须完成的检查') < report.indexOf('## ✅ 这次扫描确认了什么'),
+    '阻断待办必须在扫描确认区之前');
+  // 2026-11-30：假设倾倒/预验尸两节已删（用户裁决「记不清有没有用」），断言同步移除。
+  assert.equal(report.includes('假设倾倒'), false, '删掉的节不得回流');
+  assert.equal(report.includes('预验尸'), false, '删掉的节不得回流');
 });
 
 test('场景2 数学域：整除证明命中循环论证与逻辑跳跃卡', () => {
@@ -69,6 +77,9 @@ test('场景4 档位行为：quick 不产验证器清单，deep 产排序建议�
   const quick = buildReport(scan('重构这个模块，顺便修一下告警', { tier: 'quick', cardsDir: CARDS_DIR }));
   assert.ok(!quick.includes('## 验证器清单'), '快扫档不得出验证器清单');
   assert.ok(quick.includes('快扫档不执行任何验证'), '快扫档须声明验证限制');
+  // C-1：快扫档也要有阻断前置与定级理由，否则快扫就等于「什么都不告诉用户」。
+  assert.ok(quick.includes('## ⚠️ 动手前必须完成的检查'), '快扫档也须给阻断前置');
+  assert.ok(quick.includes('- 定级理由：'), '快扫档也须给定级理由');
 
   const deep = buildReport(scan('帮我把 users.csv 按省份汇总人数，注意处理空值和重复行', { tier: 'deep', cardsDir: CARDS_DIR }));
   assert.ok(deep.includes('先查哪条的排序'), '深审档须出排序建议表');
@@ -161,6 +172,12 @@ test('场景7 MCP stdio 冒烟：initialize / tools/list / tools/call 全链路'
     assert.ok(text.includes('CODE-013'), '报告应命中空值卡');
     assert.ok(text.includes('## ✅ 这次扫描确认了什么'), 'MCP 返回不得凭卡库置信度升级为已查证');
     assert.ok(text.includes('这次查了没有：❓ 没有'), 'MCP 须明示当前任务未核验');
+    // C-1：经 MCP 真实返回的文本必须也带新三节，不能只在 buildReport 单测里成立。
+    assert.ok(text.includes('## ⚠️ 动手前必须完成的检查'), 'MCP 报告须含阻断待办前置');
+    assert.ok(text.includes('- 定级理由：'), 'MCP 报告须含定级理由');
+    // 2026-11-30：两节已删，MCP 输出里也不得出现。
+    assert.equal(text.includes('假设倾倒'), false, 'MCP 输出不得含已删的节');
+    assert.equal(text.includes('预验尸'), false, 'MCP 输出不得含已删的节');
 
     const bad = await send({
       jsonrpc: '2.0', id: 4, method: 'tools/call',

@@ -53,7 +53,9 @@ test('引擎分发：副本引擎可独立读到全部卡库', () => {
     });
     assert.equal(p.status, 0, p.stderr);
     assert.ok(p.stdout.includes('踩坑报告'));
-    assert.ok(p.stdout.includes('125'), '须加载 124 张卡');
+    assert.match(p.stdout, /(\d+) 张/, '报告须给出加载张数');
+    const n = Number(p.stdout.match(/(\d+) 张/)[1]);
+    assert.ok(n >= 125, `至少 125 张（实际 ${n}）`);
     assert.equal(fs.existsSync(path.join(dir, '.pitfall-expert/hits.jsonl')), false);
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });

@@ -75,7 +75,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           description: 'Report language hint. zh (default) = header as-is. en = prepend an ' +
             'English field-glossary so non-Chinese speakers can locate the verified / ' +
             'unverified / blind-spot sections. Card bodies stay Chinese because the ' +
-            '125-card library is written in Chinese.'
+            '128-card library is written in Chinese.'
         }
       },
       required: ['task']
@@ -85,7 +85,10 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const args = (req.params && req.params.arguments) || {};
-  const { task, domain = 'auto', tier = 'standard', cards_dir, lang = 'zh' } = args;
+  const { task, domain = 'auto', cards_dir, lang = 'zh' } = args;
+  // tier 不能给默认值再往下传：MCP 的 schema 默认值只有客户端会填，
+  // 若这里兜成 'standard'，引擎会把「没人指定」记成「调用方显式指定」，定级理由即失真。
+  const tier = args.tier;
 
   // grill-me：需求是糊的 → 立刻退回（方法论 SOP 第 1 步）
   if (!task || typeof task !== 'string' || task.trim().length < 4) {

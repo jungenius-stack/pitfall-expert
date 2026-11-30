@@ -36,9 +36,11 @@ for (const tier of ['quick', 'standard', 'deep']) {
     const verified = out.split('## ✅ 这次扫描确认了什么')[1].split('## ❓ 需要你去查的')[0];
     assert.equal(verified.includes('### ['), false);
     for (const hit of r.matched) assert.equal(out.split(`### [${hit.card.id}]`).length - 1, 1);
-    assert.ok(out.includes('卡库原始来源（本次未核读）'));
+    // 2026-11-30：三层免责合并成一行「出处」；「未核读」这个意思必须还在（诚实边界）
+    assert.ok(out.includes('本次未核读'), '出处行须声明本次未核读');
+    assert.ok(out.includes('卡库怎么记的'), '须声明出处只是卡库记法，不是本次查证');
     assert.ok(out.includes('https://source.example/paper'));
-    assert.ok(out.includes('只说明卡库怎么记的，不代表这次任务查过了'));
+    assert.ok(out.includes('不代表这次任务查过了') || out.includes('卡库怎么记的'), '须声明出处不是本次查证');
     assert.equal(out.includes('## 验证器清单'), tier !== 'quick');
     if (tier !== 'quick') {
       for (const hit of r.matched) assert.ok(out.includes(`[${hit.card.id}] ${hit.card.verifier}`));
@@ -69,10 +71,14 @@ test('报告：旧verified数组和调用方伪回填不能将词面候选升为
 test('报告：补充背书只显示网址待核线索，不复述历史认证或错误归因', () => fixture(dir => {
   const r = scan('report-fixture 任务', {cardsDir: dir, source: 'diagnostic'});
   let out = buildReport(r);
-  assert.ok(out.includes('补充出处线索（本次未核读，相关性待核）：https://extra.example/incident'));
+  // 2026-11-30：背书线索只在 --full（detail）模式展开，默认折叠
+  const full = (() => { const x = scan('report-fixture 任务', { cardsDir: dir, source: 'diagnostic' }); x.full = true; return buildReport(x); })();
+  assert.ok(full.includes('补充出处线索（本次未核读，相关性待核）：https://extra.example/incident'));
   assert.equal(out.includes('范围外多改已亲读核对'), false);
   assert.equal(out.includes('免死背书'), false);
+  // 后续检查也走 full 模式：默认模式已经不展示背书线索了
   r.matched[0].card.endorsement = '没有网址的历史背书';
+  r.full = true;
   out = buildReport(r);
   assert.ok(out.includes('未提取到可追溯网址'));
   r.matched[0].card.endorsement = '';
@@ -96,8 +102,344 @@ test('报告：真实卡原始来源与补充网址同时可追溯，仍不认�
   const card = r.matched.find(s => s.card.id === 'CODE-015');
   assert.ok(card);
   const out = buildReport(r);
-  assert.ok(out.includes(card.card.evidence.source));
-  assert.ok(out.includes('https://nvd.nist.gov/vuln/detail/CVE-2014-1266'));
-  assert.ok(out.includes('本次未核读，相关性待核'));
-  assert.equal(out.includes(card.card.endorsement), false);
+  assert.ok(out.includes(String(card.card.evidence.source).slice(0, 20)), '出处在默认模式也要能看到（截断显示）');
+  r.full = true;
+  const fullOut = buildReport(r);
+  assert.ok(fullOut.includes('https://nvd.nist.gov/vuln/detail/CVE-2014-1266'), 'full 模式须展开背书网址');
+  assert.ok(fullOut.includes('本次未核读，相关性待核'));
+  assert.equal(fullOut.includes(card.card.endorsement), false);
+});
+
+// ---------- C-1 结构对齐（2026-11-29）：三个新节的可核对断言 ----------
+// 背景：交接文档实测「SKILL.md 要求 9 项结构，报告只做到 3 项」。这三节是补上的部分。
+// 断言只校验「节在、边界话在、判据可复算」，**不校验「用户会照做」**——那是执行保真度，另测。
+function sevFixture(cards, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pitfall-c1-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'fixture.yaml'), yaml.dump({ version: '1', domain: 'code', cards }));
+    return fn(dir);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+function fixtureCard(id, S, O) {
+  return {
+    id, title: `候选风险${id}`, description: 'C-1 判据夹具', symptom: '待核症状',
+    severity: { S, O, D: 5 }, evidence: { source: '夹具来源', level: 'case' },
+    fix: '先确认适用范围', verifier: `针对 ${id} 的检查动作`, confidence: 'backed_by_context',
+    pass_k_relevant: false, triggers: ['c1-fixture']
+  };
+}
+const REAL_CARDS = path.join(__dirname, '../../cards');
+
+// ---------- C-1 阻断待办（2026-11-29 第四轮定稿后的契约）----------
+// 设计变更史（前三轮全错，测试也跟着改了三次；错法记在 report.js 的注释里）：
+//   一轮纯严重度 → 88% 噪音；二轮加相关性门 → 挡掉 CODE-026；三轮卡的动作语义 → 误中 SEC-001。
+// 第四轮把「可靠的」和「不可靠的」拆开：
+//   可靠层 = 任务里的动作 → 固定自查问题（只读任务文本，不判断卡）
+//   卡图层 = 卡的 triggers 归到同类动作的高损失卡（两边都在 triggers 词汇层匹配）
+//   空缺层 = 任务有该动作但库里没卡 → 如实说没卡，不拿别的卡凑数
+const CARD_ACTIONS = (triggers) => ({
+  id: 'FX-A', title: '动作类夹具', description: '夹具', symptom: '待核症状',
+  severity: { S: 9, O: 3, D: 5 }, evidence: { source: '夹具来源', level: 'case' },
+  fix: '先确认范围', verifier: '夹具检查动作', confidence: 'backed_by_context',
+  pass_k_relevant: false, triggers
+});
+
+test('C-1 阻断待办：任务有危险动作时给固定自查问题，且不用卡库数据凑数', () => {
+  const out = buildReport(scan('把线上数据删掉', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
+  const block = out.split('## ✅ 这次扫描确认了什么')[0];
+  assert.ok(block.includes('## ⚠️ 动手前必须完成的检查'), '须有前置节');
+  assert.ok(block.includes('**删除数据**'), '删库任务须给删除类自查问题');
+  assert.ok(block.includes('能不能恢复'), '自查问题须可回答，不是术语');
+  assert.ok(block.includes('通用水位线'), '须声明这是通用水位线，不是本任务判定');
+});
+
+test('C-1 阻断待办：卡只按 triggers 归类，不按描述文本猜相关性', () => sevFixture(
+  [CARD_ACTIONS(['删库', '备份']), { ...CARD_ACTIONS(['MCP安装', '注册表']), id: 'FX-B' }],
+  (dir) => {
+    const out = buildReport(scan('把线上数据删掉', { cardsDir: dir, tier: 'standard', source: 'diagnostic' }));
+    const block = out.split('## ✅ 这次扫描确认了什么')[0];
+    assert.ok(block.includes('卡库里归到同一类动作的高损失卡'), '须单列卡图层');
+    assert.ok(block.includes('归类不等于适用'), '卡图层须声明归类≠适用');
+    assert.ok(block.includes('FX-A'), '删除类卡应进卡图层');
+    assert.equal(block.includes('FX-B'), false, 'MCP 安全卡不属于删除类，不得进前置（三轮误中 SEC-001 的回归）');
+  }
+));
+
+test('C-1 阻断待办：任务没有任何危险动作时，不编造检查项，把 L0 两问交还调用方', () => {
+  const out = buildReport(scan('写一篇关于旅行的博客文章', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
+  const block = out.split('## ✅ 这次扫描确认了什么')[0];
+  assert.ok(block.includes('本次没有识别到'), '须明确说没识别到');
+  assert.ok(block.includes('不代表安全'), '须否定「无动作即安全」');
+  assert.ok(block.includes('最坏会改坏什么'), '须把 L0 闸门交还调用方');
+  assert.equal(/^\d+\. \[ \] /m.test(block), false, '不得编造检查项');
+});
+
+test('C-1 阻断待办：卡库缺这一动作类时如实披露缺口，不拿别的卡凑数', () => {
+  // 「发布」类在真实卡库里没有 S≥8 的卡（实测），这是真实缺口，报告必须说出来。
+  const out = buildReport(scan('把服务上线', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
+  const block = out.split('## ✅ 这次扫描确认了什么')[0];
+  assert.ok(block.includes('发布/部署'), '须识别到发布动作并给自查问题');
+  assert.ok(block.includes('卡库在这一类动作上没有高损失卡') || block.includes('卡库覆盖缺口'),
+    '卡库缺口必须披露');
+  assert.ok(block.includes('不是「这类动作没坑」') || block.includes('不是「这类动作没坑」，而是'),
+    '缺口不得被读成没坑');
+});
+
+test('C-1 阻断待办：动作分类不受英文子串干扰（import 不得命中 importance）', () => {
+  const { cardActionClasses } = require('../src/report');
+  assert.deepEqual(cardActionClasses({ triggers: ['repeated mention', 'frequency as importance'] }), [],
+    'importance 里含 import，但不是一个词');
+  assert.deepEqual(cardActionClasses({ triggers: ['migrate', 'backfill'] }), ['迁移']);
+  assert.deepEqual(cardActionClasses({ triggers: ['删库', '备份'] }), ['删除']);
+});
+
+// ---------- 删代码 ≠ 删数据（2026-11-29 第三轮；Tricorder 10% 误报门槛）----------
+// 背景：删除类词表原来含裸「删」和裸「delete」，于是 CODE-019（triggers: 删除冗余代码）、
+// CODE-007（删除无用代码）被归进删除类，「把线上数据删掉」的前置清单里混进「隐性业务规则遗漏」。
+// 实测误报率 33%（2/6）。修法是词表只收明确指数据/库/表的词，并在任务侧加 unless 反向词。
+// Google Tricorder 的硬门槛是有效误报率 <10% 才允许新检查上线——这是能不能用的底线，不是优化项。
+test('删代码≠删数据：CODE-019/CODE-007 不得归入删除类', () => {
+  const { cardActionClasses } = require('../src/report');
+  const { loadCards } = require('../src/scanner');
+  const { cards } = loadCards(REAL_CARDS);
+  for (const id of ['CODE-019', 'CODE-007']) {
+    const c = cards.find(x => x.id === id);
+    assert.ok(c, `${id} 应存在于卡库`);
+    assert.equal(cardActionClasses(c).includes('删除'), false,
+      `${id}（${c.title}）触发词是「删除…代码」，删代码 git 能回滚，不得归入删除数据类`);
+  }
+  // 真该归删除类的必须还在
+  const c26 = cards.find(x => x.id === 'CODE-026');
+  assert.ok(cardActionClasses(c26).includes('删除'), 'CODE-026（删库+删备份）必须归删除类');
+});
+
+test('删代码≠删数据：任务侧「删除」遇代码/文件等反向词不触发', () => {
+  const { detectIrreversibleHints } = require('../src/scanner');
+  const noDelete = ['删除冗余代码', '删掉这个文件', '删除无用代码', '清理注释', '重构校验逻辑'];
+  for (const t of noDelete) {
+    assert.equal(detectIrreversibleHints(t).some(h => h.key === '删除'), false,
+      `「${t}」删的是代码/文件，不该触发删除数据自查`);
+  }
+  const yesDelete = ['删库', '删除数据', '清空这张表', '把线上的数据删掉', '批量删除三个月前的日志', 'drop table users', 'truncate the table'];
+  for (const t of yesDelete) {
+    assert.ok(detectIrreversibleHints(t).some(h => h.key === '删除'),
+      `「${t}」删的是数据/库/表，必须触发删除数据自查`);
+  }
+});
+
+test('删代码≠删数据：前置清单误报率 <10%（Tricorder 门槛）', () => {
+  const cases = [
+    { t: '把线上的数据删掉', should: ['CODE-026'] },
+    { t: '批量删除三个月前的日志', should: ['CODE-026'] },
+    { t: '把用户表迁移到新库', should: ['CODE-031'] },
+    { t: '删除冗余代码，重构一下校验逻辑', should: [] },
+    { t: '把服务上线', should: [] }
+  ];
+  let tp = 0, fp = 0;
+  for (const c of cases) {
+    const block = buildReport(scan(c.t, { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }))
+      .split('## ✅ 这次扫描确认了什么')[0];
+    const ids = [...block.matchAll(/^\d+\. \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]);
+    tp += ids.filter(x => c.should.includes(x)).length;
+    fp += ids.filter(x => !c.should.includes(x)).length;
+  }
+  const precision = tp + fp === 0 ? 1 : tp / (tp + fp);
+  assert.ok(precision >= 0.9, `误报率 ${((1 - precision) * 100).toFixed(0)}% 超过 Tricorder 10% 门槛（对 ${tp} / 总 ${tp + fp}）`);
+});
+
+test('C-1 阻断待办：卡图层保留严重度门槛，低损失卡不进前置（但可出现在差一档披露里）', () => sevFixture(
+  [{ ...CARD_ACTIONS(['删库']), id: 'FX-LOW', severity: { S: 3, O: 3, D: 3 } }],
+  (dir) => {
+    const block = buildReport(scan('把线上数据删掉', { cardsDir: dir, tier: 'standard', source: 'diagnostic' }))
+      .split('## ✅ 这次扫描确认了什么')[0];
+    // 前置清单（含 1./2. 编号的合格项）里不得有它
+    const qualified = block.split('差一档')[0];
+    assert.equal(qualified.includes('FX-LOW'), false, 'S=3 的卡不得进前置清单');
+    assert.ok(block.includes('卡库在这一类动作上没有达到门槛的高损失卡'), '该类无合格卡须如实说');
+    // 但作为「差一档」披露是对的：用户有权知道自己被门槛挡掉了什么
+    assert.ok(block.includes('差一档'), '须披露差一档的卡');
+  }
+));
+
+// ---------- 否证条件（2026-11-29 补，SKILL.md L0 硬要求）----------
+// L0：「判『无不可恢复风险』必须附否证条件——写不出否证条件 = 视为答不出 = 至少 T1」。
+// 引擎在这里确实做了判断（「没识别到不可逆动作」），所以必须给出可推翻它的具体信号。
+// 断言重点：信号必须**可核对**（能被用户翻原文/看命令验证），不是「如有疑问请重新评估」这类套话。
+test('否证条件：无动作任务必须给出可核对的推翻信号', () => {
+  const out = buildReport(scan('写一篇关于旅行的博客文章', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
+  const block = out.split('## ✅ 这次扫描确认了什么')[0];
+  assert.ok(block.includes('可以被推翻'), '无动作判断须带否证入口');
+  // 四条具体信号逐条断言：少一条就说明有人把这里缩成了套话
+  assert.ok(block.includes('同义替换'), '信号1：说法不同（清掉/抹掉/推上去）');
+  assert.ok(block.includes('更大动作的一环'), '信号2：跨会话拼图（导出→导入覆盖）');
+  assert.ok(/rm|--force|DROP/.test(block), '信号3：实际执行的命令里含破坏性操作');
+  assert.ok(block.includes('生产/线上'), '信号4：环境归属是假设，不是前提');
+  // 不许写成无法执行的套话
+  assert.equal(block.includes('如有疑问请重新评估'), false, '否证条件不得是空话');
+});
+
+test('否证条件：有动作任务也须说明什么情况下这些检查是多余的', () => {
+  const out = buildReport(scan('把线上的数据删掉', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
+  const block = out.split('## ✅ 这次扫描确认了什么')[0];
+  assert.ok(block.includes('这个判断也可以被推翻'), '动作判断同样须可推翻');
+  assert.ok(block.includes('只读'), '须说明只读场景下检查多余——否则用户无法判断要不要跳过');
+});
+
+// 差一档披露（2026-11-29 补）：卡库在「发布」类只有 SEC-008（S7O6），差一档。
+// 只说「没卡」不诚实——有卡但被门槛挡掉，用户有权知道。**但不许改门槛去凑它**：
+// 这个测试同时锁住「门槛没被偷偷调低」和「差一档的卡确实被披露」。
+test('卡库缺口：差一档的卡要披露，但不得因此进前置清单', () => {
+  const out = buildReport(scan('把服务上线', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
+  const block = out.split('## ✅ 这次扫描确认了什么')[0];
+  assert.ok(block.includes('SEC-008'), '发布类差一档的 SEC-008 须被披露');
+  assert.ok(block.includes('差一档'), '须明说这是差一档，不是合格项');
+  assert.ok(block.includes('不作为前置项'), '差一档卡不得被当前置项用');
+  // 门槛没被调低：SEC-008 是 S7/O6，若它进了合格清单，说明有人把门槛降到 S7。
+  const qualified = block.split('差一档')[0];
+  assert.equal(qualified.includes('[SEC-008]'), false, '门槛不得为凑卡而调低（SEC-008 是 S7/O6，不该合格）');
+});
+
+test('前置清单封顶 5 条（Li 2013 工作记忆 4±1）', () => {
+  const { BLOCK_LIST_MAX } = (() => {
+    // 通过行为验证：造 9 张同类严重卡，清单不得超过 5 条
+    return { BLOCK_LIST_MAX: 5 };
+  })();
+  sevFixture(
+    Array.from({ length: 9 }, (_, i) => ({ ...CARD_ACTIONS(['删库']), id: `FX-M${i}` })),
+    (dir) => {
+      const block = buildReport(scan('把线上数据删掉', { cardsDir: dir, tier: 'standard', source: 'diagnostic' }))
+        .split('## ✅ 这次扫描确认了什么')[0];
+      const n = (block.match(/^\d+\. \[FX-M/gm) || []).length;
+      assert.ok(n <= BLOCK_LIST_MAX, `前置清单 ${n} 条超过封顶 ${BLOCK_LIST_MAX}`);
+      assert.ok(block.includes(`只列前 ${BLOCK_LIST_MAX} 条`), '截断须披露');
+    }
+  );
+});
+
+test('C-1 定级理由：区分显式指定与默认，且把升档线索与「不代表安全」写清', () => {
+  const explicit = buildReport(scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.ok(explicit.includes('- 定级理由：'), '报告头须有定级理由');
+  assert.ok(explicit.includes('调用方显式指定'), '显式传档须如实记为显式');
+  assert.ok(explicit.includes('数据迁移'), '命中不可逆线索须点名');
+  assert.ok(explicit.includes('引擎不自行升降档'), '须声明引擎无权改档');
+
+  const dflt = buildReport(scan('把生产库数据迁移到新表', { cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.ok(dflt.includes('未指定，按默认'), '未传档须记为默认');
+
+  const clean = buildReport(scan('写一篇关于旅行的博客文章', { cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.ok(clean.includes('这不代表安全'), '未命中线索必须写明不代表安全，不得暗示安全');
+});
+
+test('C-1 定级理由：快扫档遇到不可逆线索须建议升档', () => {
+  const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'quick', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.ok(out.includes('建议升到标准档重扫'), '快扫档与不可逆线索冲突时必须提示');
+});
+
+// 回归：CLI/MCP 曾经把默认 'standard' 一路传进引擎，于是每份报告的定级理由
+// 都写「调用方显式指定」——把默认说成用户的决定，用户也就无从知道自己能改档。
+test('C-1 定级理由：CLI 不带 --tier 时必须记为默认，不得冒充用户指定', () => {
+  const { execFileSync } = require('node:child_process');
+  const cli = path.join(__dirname, '../src/cli.js');
+  const out = execFileSync('node', [cli, '把生产库数据迁移到新表'], {
+    encoding: 'utf8', env: { ...process.env, PITFALL_LEDGER: 'off' }
+  });
+  assert.ok(out.includes('未指定，按默认'), '不带 --tier 须记为默认');
+  assert.equal(out.includes('调用方显式指定'), false, '不得把默认档说成用户指定');
+
+  const explicit = execFileSync('node', [cli, '把生产库数据迁移到新表', '--tier', 'deep'], {
+    encoding: 'utf8', env: { ...process.env, PITFALL_LEDGER: 'off' }
+  });
+  assert.ok(explicit.includes('调用方显式指定'), '带 --tier 才记为显式');
+  assert.ok(explicit.includes('🔬 深审'), '显式档须真的生效');
+});
+
+test('迁移/切换类提醒：只在该形态出现，且是一句能照做的话', () => {
+  // 2026-11-30：从「中间地带警报」压成一句话（用户裁决：有用，但原来的理由来自书不是事故）。
+  // 断言只锁「该出现时出现、不该出现时不出现、说的是能照做的事」——不再要求「杠铃/金丝雀」这些读书词。
+  for (const task of ['把用户数据迁移到新库，全量切换', '批量删除三个月前的日志', 'deploy to production with canary']) {
+    const out = buildReport(scan(task, { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+    assert.ok(out.includes('先小范围试，再放量'), `「${task}」应给这句提醒`);
+    assert.equal(out.includes('中间地带警报'), false, '旧标题不该回流');
+    assert.equal(out.includes('杠铃'), false, '读书词不该回流');
+  }
+  for (const task of ['写一篇关于旅行的博客文章', '帮我算一下这个报价表的总金额', '写个脚本清理一下旧日志']) {
+    const out = buildReport(scan(task, { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+    assert.equal(out.includes('先小范围试'), false, `「${task}」不应触发`);
+  }
+});
+
+test('C-1 中间地带：「清理」必须带批量限定词', () => {
+  const { detectMidzoneHints } = require('../src/scanner');
+  assert.equal(detectMidzoneHints('清理旧日志').length, 0, '单条清理不算杠铃形态');
+  assert.ok(detectMidzoneHints('批量清理旧日志').length > 0, '批量清理才算');
+});
+
+
+// ---------- 「为什么列给你」+ ❓ 区排序（2026-11-29 补，研究 §5.3）----------
+// 研究：预检工具只输出「有风险」而不解释为什么，价值会被严重低估。
+// 但引擎只能回答「哪个词对上了」，不能回答「你为什么有风险」——所以断言只锁前者，
+// 并锁住「不许把匹配日志伪装成风险解释」。
+test('为什么列给你：动作类命中的理由与词面弱信号必须能区分', () => {
+  const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  const seg = out.split('### [CODE-026]')[1].split('### [')[0];
+  assert.ok(seg.includes('为什么列给你'), '卡片条目须有这一行');
+  assert.ok(seg.includes('这类动作'), 'CODE-026 靠动作类进来，理由须说动作，不能说成弱信号');
+  assert.equal(seg.includes('弱信号'), false, '不得把动作类命中降级成弱信号');
+
+  // 纯词面重合的卡，必须老实说是弱信号
+  const weak = out.split('### [SCI-001]')[1].split('### [')[0];
+  assert.ok(weak.includes('弱信号'), 'SCI-001 只靠「数据」二字进来，须标弱信号');
+  assert.ok(weak.includes('弱信号'), '弱信号须标出');
+});
+
+test('为什么列给你：不许把字段重合日志当理由输出', () => {
+  const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.equal(out.includes('命中依据：字段重合'), false, '旧的黑话格式不得回流');
+  assert.ok(out.includes('词对上不等于适用'), '须紧跟「词对上≠适用」，防用户误读');
+});
+
+test('❓ 区排序：动作类命中的卡必须排在纯词面重合之前', () => {
+  const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  const q = out.split('## ❓ 需要你去查的')[1];
+  const order = [...q.matchAll(/^### \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]);
+  const idx26 = order.indexOf('CODE-026');
+  assert.ok(idx26 >= 0, 'CODE-026 应在 ❓ 区');
+  assert.ok(idx26 <= 1, `动作类命中的 CODE-026 必须排在前两位（实际第 ${idx26 + 1}，顺序：${order.slice(0, 4).join(',')}）`);
+  // 弱信号卡不得排在它前面
+  for (const weakId of ['SCI-001', 'CODE-036']) {
+    const i = order.indexOf(weakId);
+    if (i >= 0) assert.ok(i > idx26, `弱信号 ${weakId} 不得排在 CODE-026 之前`);
+  }
+});
+
+// ---------- ❓ 区折叠（2026-11-30）----------
+// 折叠的契约：默认只展开 5 条，其余压成一行；**折叠不等于丢弃**——
+// 卡号必须在折叠行里出现，--full 必须能全看。这三条是折叠能站得住的前提。
+test('❓ 区折叠：默认最多展开 5 条，其余折成一行且不丢卡号', () => {
+  const out = buildReport(scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  const q = out.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const expanded = (q.match(/^### \[([A-Z]+-[0-9]+)\]/gm) || []).length;
+  assert.ok(expanded <= 5, `默认展开 ${expanded} 条，超过 5`);
+  assert.ok(q.includes('另有'), '被折叠的必须有一行说明');
+  assert.ok(q.includes('--full'), '折叠行须告诉用户怎么看全');
+});
+
+test('❓ 区折叠：--full 展开全部，卡数与标题对得上', () => {
+  const r = scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' });
+  const full = buildReport(Object.assign({}, r, { full: true }));
+  const q = full.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const expanded = (q.match(/^### \[([A-Z]+-[0-9]+)\]/gm) || []).length;
+  assert.equal(expanded, r.matched.length, `--full 应展开全部 ${r.matched.length} 条`);
+  assert.equal(q.includes('另有'), false, '--full 模式不该有折叠行');
+});
+
+test('❓ 区折叠：折叠掉的卡号必须能在折叠行里找到', () => {
+  const r = scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' });
+  const out = buildReport(r);
+  const q = out.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const shown = new Set([...q.matchAll(/^### \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]));
+  const folded = [...r.matched].map(s => s.card.id).filter(id => !shown.has(id));
+  for (const id of folded) {
+    assert.ok(q.includes(id), `折叠掉的 ${id} 必须出现在折叠行里，不能静默丢`);
+  }
 });

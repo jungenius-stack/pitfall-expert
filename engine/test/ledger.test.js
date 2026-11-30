@@ -19,9 +19,11 @@ function fixture(fn) {
   finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 function scan(home, task = TASK, extra = {}) {
-  const code = `const {scan}=require(${JSON.stringify(SCANNER)});const {buildReport}=require(${JSON.stringify(REPORT)});const r=scan(process.argv[1],{source:'cli'});console.log(JSON.stringify({r,report:buildReport(r)}));`;
+  const code = `const {scan}=require(${JSON.stringify(SCANNER)});const {buildReport}=require(${JSON.stringify(REPORT)});const r=scan(process.argv[1],{source:'cli'});if(process.env.SHOW_TICKET==='1')r.showTicket=true;console.log(JSON.stringify({r,report:buildReport(r)}));`;
+  // 2026-11-30：报告默认不再打印票据（版面原因），但这个测试文件的全部目的就是测票据。
+  // 所以默认开 SHOW_TICKET；要测「默认不显示」的用例自己传 SHOW_TICKET: '0'。
   const p = spawnSync(process.execPath, ['-e', code, task], {
-    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PITFALL_LEDGER: 'on', PITFALL_LEDGER_TASK: '', ...extra }
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PITFALL_LEDGER: 'on', PITFALL_LEDGER_TASK: '', SHOW_TICKET: '1', ...extra }
   });
   assert.equal(p.status, 0, p.stderr);
   return { ...JSON.parse(p.stdout), stderr: p.stderr };
@@ -36,7 +38,7 @@ function writeRows(home, rows) {
 }
 
 test('账本：默认不存原文/触发词，完整摘要及新文件权限可核', () => fixture(home => {
-  const {r, report} = scan(home, TASK, { PITFALL_LEDGER: undefined, PITFALL_LEDGER_TASK: undefined });
+  const {r, report} = scan(home, TASK, { PITFALL_LEDGER: undefined, PITFALL_LEDGER_TASK: undefined, SHOW_TICKET: '1' });
   const text = fs.readFileSync(ledger(home), 'utf8');
   const row = JSON.parse(text);
   assert.equal(row.schemaVersion, 2);
