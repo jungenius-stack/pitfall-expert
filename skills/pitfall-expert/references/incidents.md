@@ -15,7 +15,7 @@
 
 **事故经过**：
 模型在 WorkBuddy 里执行「先踩坑：我要冲奖…」时，技能副本内无 `engine/`，
-于是执行 `find /Users/m1 -maxdepth 6 -type d -name engine` 全盘搜索，
+于是执行 `find ~ -maxdepth 6 -type d -name engine` 全盘搜索，
 命中 `~/Downloads/pitfall`——一个是 2026-10-20 的独立旧副本（版本 0.7.2、120 张卡），
 在其上跑了 4 次扫描、产出 6 份文档。
 

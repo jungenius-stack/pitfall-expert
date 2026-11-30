@@ -18,7 +18,9 @@ SKILL_SRC="$REPO_ROOT/skills/pitfall-expert"
 CARDS_SRC="$REPO_ROOT/cards"
 OUT_DIR="${1:-$HOME/Desktop/workbuddy-market}"
 NAME="pitfall-expert"
-EXPECTED_FILE_COUNT=27   # 技能层21 + engine/6（scanner report cli gate-core js-yaml version.json）
+# 技能层23 + engine/6（cli gate-core js-yaml report scanner version.json）= 29
+# 2026-11-30 27→29：references/ 新增 incidents.md + rule-rationale.md（SKILL.md 瘦身时搬出去的）
+EXPECTED_FILE_COUNT=29
 
 fail() { printf '\n[FAIL] %s\n' "$*" >&2; [ -n "${STAGE:-}" ] && rm -rf "$STAGE"; [ -n "${VSTAGE:-}" ] && rm -rf "$VSTAGE"; exit 1; }
 pass() { printf '[PASS] %s\n' "$*"; }
