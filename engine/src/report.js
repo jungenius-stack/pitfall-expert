@@ -281,44 +281,29 @@ function buildReport(r) {
   // 报告仅消费词面召回，不信任旧版 verified 分组或调用方自行塞入的“已验证”数组。
   const matched = r.matched;
 
-  L.push(`# 踩坑报告${en ? ' / Pitfall Report' : ''}`);
+  // 2026-11-30：标题直接带任务名，用户第一眼就知道这是关于什么任务的报告。
+  // 原来标题只有「踩坑报告」，任务名在后面五行元数据里——用户得读到第三行才知道这是针对什么的。
+  {
+    const t = String(r.task || '').replace(/\s+/g, ' ').trim();
+    const short = t.length > 40 ? t.slice(0, 40) + '…' : t;
+    L.push(`# 踩坑报告：${short}${en ? ' / Pitfall Report' : ''}`);
+  }
   if (en) {
     // 卡正文仍为中文；英文对照必须同时说明证据标签与任务验证的区别。
     L.push('');
     L.push('> **Read this in English**: the card library (128 cards) is originally written in Chinese, so card bodies below stay in Chinese. Structure — `✅ 已查证区` = **verified for this task** (empty: this engine does not execute verifiers); `❓ 未验证区` = **unverified candidates**, including cards labeled backed_by_context; `🚫 盲区` = **declared blind spots**; `验证器清单` = **verifier list** (proposed checks, not executed here). Source links and evidence labels are library metadata, not sources inspected during this scan or proof that a pitfall applies. Field labels: 任务=task, 领域判定=domain routing, 扫描范围=cards scanned, 症状信号=symptom, 规避动作=mitigation, 卡库置信度=library confidence, 为什么列给你=why this card is listed (word match only, not proof it applies).');
   }
   L.push('');
-  // 任务行加显式边界标记（2026-11-30 第五次修验票时定）。
-  // 为什么必须加：任务原文可以包含任何字符串——包括「- 领域判定：」（真元数据的样子）、
-  // 「运行票据：`abc`」（票行的样子）、空行。实测过五种「从文本猜边界」的算法，全部在某些输入上失败。
-  // 根本原因是格式本身有歧义。所以不猜了，加标记：
-  //   ⟦TASK⟧<原文>⟦/TASK⟧
-  // 两个标记都是任务原文几乎不可能包含的字符组合（Unicode 数学括号）。
-  // 验票工具优先用标记切；老报告没有标记时退回旧的启发式（并如实说明降级）。
-  L.push(`- 任务：⟦TASK⟧${r.task}⟦/TASK⟧`);
-  L.push(`- 领域判定：${r.domain ? (DOMAINS[r.domain] || r.domain) : '没判出来'}（把握：${r.domainConfidence}${r.domainBasis ? '；' + r.domainBasis : ''}）`);
-  // 「说出这个数字是什么」（2026-11-30，pstack explain-the-number）：
-  // 128 这个数带三个元信息——它是什么、波动在哪、限制是什么。
-  L.push(`- 扫了多少：本地卡库 ${r.cardsLoaded} 张，全部过了一遍（${coverageLine(r.coverage)}）。` +
-    `这个数只跟你装的是哪个版本的卡库有关，和任务难度无关；**它证明「扫过」，不证明「扫到了」**`);
-  // 运行票据：2026-11-30 从报告正文撤下（用户裁决「记不清它防过什么」）。
-  // 但**底裤留着**：账本、ticket 签发、tools/verify-ticket.mjs 全部保留。
-  // 理由：删票据要连带删 32 条断言 + 一个验证工具 + 账本 schema，等于用「报告少两行」
-  // 换「少一层防伪」——不划算。用户记不清它防过什么，恰恰可能是它防住了（没人遇到过假报告）。
-  // 位置必须在「扫描范围」之后：tools/verify-ticket.mjs 靠这三行连续出现定位（2026-11-30 实测踩过）。
-  if (r.showTicket === true) {
-    if (!r.ticket) L.push(`- 运行票据：**未签发**（${r.ledgerStatus === 'failed' ? '账本写入失败' : '账本关闭或无可核对记录'}，本次无账本凭据可核；不等于引擎未运行）`);
-    else L.push(`- 运行票据：\`${r.ticket}\`（${r.ts ? r.ts.slice(0, 19).replace('T', ' ') + ' UTC' : ''}｜本机运行记录，已同步记入账本；不是防伪签名，不证明验证器已执行；引用时须原样抄写）`);
-  }
-  L.push('- 扫描方式：从本地卡库按任务描述筛出可能相关的条目（词面匹配，不做语义推理，也不跑检查）');
+  // 票据只出现在末尾「这次怎么算出来的」那一块——一份报告只能有一个「- 运行票据：」行，
+  // 因为验票工具靠它唯一定位（2026-11-30 实测：两行会让验票直接拒绝）。
+  // 2026-11-30 第二轮：报告头只留「这次给你什么」一句话，其余全挪到末尾的技术附注。
+  // 用户打开报告第一个问题永远是「我该干什么」，不是「你怎么算的」。
+  // 实测：原来前五行元数据把第一屏全占了，「动手前必须完成的检查」要到第六屏才出现。
+  L.push(scanDepthLine(r));
   if (r.sourceErrors.length) {
     L.push(`- ⚠️ 卡库读取出问题：${r.sourceErrors.map(e => `${e.file}（${e.error}）`).join('；')} —— 这些文件没读出来，不算进下面的统计`);
     L.push('- 注意：这不等于"没有坑"，而是"有卡但没读出来"，没读到的卡这次完全没参与对照');
   }
-  L.push(scanDepthLine(r));
-  // 反馈入口放在头部之后、正文之前：用户读完就知道怎么告诉我们「这条提醒到底有没有用」
-  const fb = feedbackHint(r);
-  if (fb) L.push(fb);
   L.push('');
 
   // ① 阻断待办前置（2026-11-29 C-1）：放在 ✅ 区之前——报告最该先回答的是「动手前必须先做什么」。
@@ -438,6 +423,18 @@ function buildReport(r) {
     // 原来纯按 score 排，实测「把线上数据删掉」的前三条是 CODE-036/SCI-001/CODE-044——
     // 它们只是碰巧含「数据」二字，和删数据毫无关系；真正该先看的 CODE-026 排第四。
     // 排序错了等于没解释「为什么列给你」：用户先看到的都是弱相关的。
+    // 相关性分级（2026-11-30 第二轮，只展开「真的相关」的）：
+    //   2 = 动作类命中（任务里出现了这类动作，卡讲的正是这个动作）
+    //   1 = 触发词命中（任务里有这张卡人工筛过的具体短语）
+    //   0 = 纯词面重合（只是碰巧有同一个词）
+    //
+    // 实测数据（4 个任务）：每 5 张展开的卡里只有 1–2 张是真相关。
+    // 「把线上数据删掉」展开 5 张，4 张只是因为都含「数据」二字；
+    // 「把用户表迁移到新库」展开 5 张，4 张只因为都含「用户」二字。
+    // 用户读这些等于白读——而报告的主体篇幅就在这里。
+    //
+    // 新规则：只展开 strength ≥ 1 的卡（封顶 5 条），**纯词面重合的全部折叠**。
+    // 折叠不等于丢弃：卡号写进折叠行，`--full` 能全看，且明说「不是判定它们不重要」。
     const keys = actionKeys.map(h => h.key);
     const strength = s => {
       const byAction = cardActionClasses(s.card).some(k => keys.includes(k)) ? 2 : 0;
@@ -445,8 +442,11 @@ function buildReport(r) {
       return byAction + byTrigger;
     };
     const ordered = [...matched].sort((a, b) => strength(b) - strength(a) || b.m.score - a.m.score);
-    const shown = r.full === true ? ordered : ordered.slice(0, INLINE_CARD_MAX);
-    const rest = r.full === true ? [] : ordered.slice(INLINE_CARD_MAX);
+    // 真相关的才有资格展开；纯词面重合直接进折叠行
+    const relevant = ordered.filter(s => strength(s) >= 1);
+    const weakOnly = ordered.filter(s => strength(s) < 1);
+    const shown = r.full === true ? ordered : relevant.slice(0, INLINE_CARD_MAX);
+    const rest = r.full === true ? [] : [...relevant.slice(INLINE_CARD_MAX), ...weakOnly];
     for (const s of shown) L.push(cardEntry(s, actionKeys, { detail: r.full === true }), '');
     if (rest.length) {
       L.push(foldedLine(rest), '');
@@ -539,7 +539,25 @@ function buildReport(r) {
   }
 
   L.push('---');
-  L.push('披露状态：上面三个区都写了，但"格式写全"不等于"事实查过、检查跑过、事情能放行"。事后发现漏了坑，请回来补卡（错题本长期开放）。');
+  L.push('');
+  L.push('## 这次怎么算出来的（技术细节，不看也不影响你做事）');
+  L.push('');
+  // 任务行带显式边界标记（验票用）。放在末尾而不是头部：
+  // 用户不需要在开头读这串记号；验票工具在全文里找它，位置无关。
+  L.push(`- 任务：⟦TASK⟧${r.task}⟦/TASK⟧`);
+  L.push(`- 领域判定：${r.domain ? (DOMAINS[r.domain] || r.domain) : '没判出来'}（把握：${r.domainConfidence}${r.domainBasis ? '；' + r.domainBasis : ''}）`);
+  // 说出这个数字是什么（pstack explain-the-number）：128 是什么、波动在哪、限制是什么
+  L.push(`- 扫了多少：本地卡库 ${r.cardsLoaded} 张，全部过了一遍（${coverageLine(r.coverage)}）。` +
+    `这个数只跟你装的是哪个版本的卡库有关，和任务难度无关；**它证明「扫过」，不证明「扫到了」**`);
+  L.push('- 扫描方式：从本地卡库按任务描述筛出可能相关的条目（词面匹配，不做语义推理，也不跑检查）');
+  if (r.showTicket === true) {
+    if (!r.ticket) L.push(`- 运行票据：**未签发**（${r.ledgerStatus === 'failed' ? '账本写入失败' : '账本关闭或无可核对记录'}，本次无账本凭据可核；不等于引擎未运行）`);
+    else L.push(`- 运行票据：\`${r.ticket}\`（${r.ts ? r.ts.slice(0, 19).replace('T', ' ') + ' UTC' : ''}｜本机运行记录，已同步记入账本；不是防伪签名，不证明验证器已执行；引用时须原样抄写）`);
+  }
+  const fbx = feedbackHint(r);
+  if (fbx) L.push(fbx);
+  L.push('');
+  L.push('披露状态：上面该说的都写了，但"格式写全"不等于"事实查过、检查跑过、事情能放行"。事后发现漏了坑，请回来补卡（错题本长期开放）。');
   L.push('踩坑专家方法论 v0.3 ｜ pitfall-expert-engine');
   return L.join('\n');
 }

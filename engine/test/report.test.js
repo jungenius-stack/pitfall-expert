@@ -375,15 +375,21 @@ test('C-1 中间地带：「清理」必须带批量限定词', () => {
 // 并锁住「不许把匹配日志伪装成风险解释」。
 test('为什么列给你：动作类命中的理由与词面弱信号必须能区分', () => {
   const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  const seg = out.split('### [CODE-026]')[1].split('### [')[0];
+  // 只取 CODE-026 自己的正文：到下一个 ### 或折叠行或下一个 ## 为止
+  const seg = out.split('### [CODE-026]')[1].split(/### \[|另有 \d+ 条|^## /m)[0];
   assert.ok(seg.includes('为什么列给你'), '卡片条目须有这一行');
   assert.ok(seg.includes('这类动作'), 'CODE-026 靠动作类进来，理由须说动作，不能说成弱信号');
   assert.equal(seg.includes('弱信号'), false, '不得把动作类命中降级成弱信号');
 
-  // 纯词面重合的卡，必须老实说是弱信号
-  const weak = out.split('### [SCI-001]')[1].split('### [')[0];
-  assert.ok(weak.includes('弱信号'), 'SCI-001 只靠「数据」二字进来，须标弱信号');
-  assert.ok(weak.includes('弱信号'), '弱信号须标出');
+  // 2026-11-30 第二轮：纯词面重合的卡不再展开，直接进折叠行。
+  // 实测「把线上数据删掉」展开的 5 张里 4 张只因为含「数据」二字——用户读那些等于白读。
+  // 新契约：弱信号不进正文，但**必须出现在折叠行里**（折叠不等于丢弃）。
+  assert.equal(out.includes('### [SCI-001]'), false, '纯词面重合的卡不该展开');
+  assert.ok(out.includes('SCI-001'), '但必须出现在折叠行里，不能静默丢');
+  // --full 模式仍能看到它，且理由如实标为弱信号
+  const full = buildReport({ ...scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }), full: true });
+  const weak = full.split('### [SCI-001]')[1].split('### [')[0];
+  assert.ok(weak.includes('弱信号'), '--full 下须如实标出这是弱信号');
 });
 
 test('为什么列给你：不许把字段重合日志当理由输出', () => {

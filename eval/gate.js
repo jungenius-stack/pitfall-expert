@@ -47,8 +47,12 @@ function scanOnce(text) {
   });
   // 2026-11-30：「扫描范围」改名为「扫了多少」（用户看不懂「逐条对照率」这种说法）。
   // 门同时认新旧两种，历史输出和新输出都能判定——门不该焊死在某一个措辞上。
-  const line = out.split('\n').find((l) => l.includes('扫了多少') || l.includes('扫描范围'));
-  if (!line) throw new Error('未找到「扫了多少 / 扫描范围」行，引擎输出格式可能变了');
+  // 2026-11-30 第二次修这条：上一版只判断「行里含『扫了多少』」，结果匹配到了
+  // 「⚠️ 以上确认的是…（扫了多少、筛出哪些…）」这种**提到**这个词的句子，不是数据行。
+  // 门应该认**带数字**的那一行——那才是扫描范围的实测数据。
+  const line = out.split('\n').find((l) =>
+    (l.includes('扫了多少') || l.includes('扫描范围')) && /\d+\/\d+/.test(l));
+  if (!line) throw new Error('未找到带数字的「扫了多少 / 扫描范围」行，引擎输出格式可能变了');
   const counts = {};
   for (const [domain, key] of Object.entries(DOMAIN_KEYS)) {
     const label = DOMAINS[domain] || domain; // 与 report.js 的 coverageLine 同源
