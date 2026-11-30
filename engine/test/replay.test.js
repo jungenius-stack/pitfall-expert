@@ -39,7 +39,10 @@ test('场景1 代码域：CSV 汇总任务命中空值卡与 CSV 卡', () => {
   assert.ok(report.includes('验证器清单'), '标准档须产验证器清单');
   // C-1（2026-11-29）：SKILL.md L0/L4 要求的三项结构，报告必须体现——否则规则等于没写。
   assert.ok(report.includes('## ⚠️ 动手前必须完成的检查'), '报告须含阻断待办前置');
-  assert.ok(report.includes('- 定级理由：'), '报告头须含定级理由');
+  // 2026-11-30：「定级理由」改名为「这次给了什么」（用户看不懂「定级」）。
+  // 契约不变：报告头必须说明这一档给了什么、为什么给。
+  assert.ok(report.includes('- 这次给了什么：'), '报告头须说明这次给了什么');
+  assert.equal(report.includes('定级理由'), false, '旧字段名不该回流');
   assert.ok(report.indexOf('## ⚠️ 动手前必须完成的检查') < report.indexOf('## ✅ 这次扫描确认了什么'),
     '阻断待办必须在扫描确认区之前');
   // 2026-11-30：假设倾倒/预验尸两节已删（用户裁决「记不清有没有用」），断言同步移除。
@@ -76,10 +79,12 @@ test('场景3 诚实性：无卡领域任务盲区显式声明而非沉默', () 
 test('场景4 档位行为：quick 不产验证器清单，deep 产排序建议表', () => {
   const quick = buildReport(scan('重构这个模块，顺便修一下告警', { tier: 'quick', cardsDir: CARDS_DIR }));
   assert.ok(!quick.includes('## 验证器清单'), '快扫档不得出验证器清单');
-  assert.ok(quick.includes('快扫档不执行任何验证'), '快扫档须声明验证限制');
+  // 2026-11-30：文案改成「这次没给检查办法」，不再提「快扫档」这个用户不懂的词
+  assert.ok(quick.includes('这次没给检查办法'), '快扫档须如实说没给检查办法');
+  assert.ok(quick.includes('一项都没验'), '须说清这些条目一项都没验');
   // C-1：快扫档也要有阻断前置与定级理由，否则快扫就等于「什么都不告诉用户」。
   assert.ok(quick.includes('## ⚠️ 动手前必须完成的检查'), '快扫档也须给阻断前置');
-  assert.ok(quick.includes('- 定级理由：'), '快扫档也须给定级理由');
+  assert.ok(quick.includes('- 这次给了什么：'), '快扫档也须说明给了什么');
 
   const deep = buildReport(scan('帮我把 users.csv 按省份汇总人数，注意处理空值和重复行', { tier: 'deep', cardsDir: CARDS_DIR }));
   assert.ok(deep.includes('先查哪条的排序'), '深审档须出排序建议表');
@@ -174,7 +179,8 @@ test('场景7 MCP stdio 冒烟：initialize / tools/list / tools/call 全链路'
     assert.ok(text.includes('这次查了没有：❓ 没有'), 'MCP 须明示当前任务未核验');
     // C-1：经 MCP 真实返回的文本必须也带新三节，不能只在 buildReport 单测里成立。
     assert.ok(text.includes('## ⚠️ 动手前必须完成的检查'), 'MCP 报告须含阻断待办前置');
-    assert.ok(text.includes('- 定级理由：'), 'MCP 报告须含定级理由');
+    assert.ok(text.includes('- 这次给了什么：'), 'MCP 报告头须说明这次给了什么');
+    assert.equal(text.includes('档位'), false, 'MCP 输出不该出现「档位」');
     // 2026-11-30：两节已删，MCP 输出里也不得出现。
     assert.equal(text.includes('假设倾倒'), false, 'MCP 输出不得含已删的节');
     assert.equal(text.includes('预验尸'), false, 'MCP 输出不得含已删的节');

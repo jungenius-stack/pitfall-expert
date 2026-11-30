@@ -90,7 +90,7 @@ const REAL_CARDS = path.join(__dirname, '../../cards');
 
 test('C-1 新节：定级理由、中间地带、前置节都用日常说法', () => {
   const out = buildReport(scan('把生产库的用户数据迁移到新库，全量切换', {tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic'}));
-  assert.ok(out.includes('定级理由'));
+  assert.ok(out.includes('这次给了什么'), '须说明这一档给了什么');
   assert.ok(out.includes('先小范围试') || out.includes('先小范围试，再放量'));
   assert.deepEqual(findJargon(out), [], 'C-1 新节不得引入黑话');
   // 严重度必须用自解释的词，不能退回 S/O/D 或 RPN 简称。

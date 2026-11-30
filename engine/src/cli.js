@@ -14,13 +14,16 @@ function parseArgs(argv) {
   // tier 初值留 null：只有用户真的写了 --tier 才算「显式指定」。
   // 若这里预填 'standard' 再传给 scan，引擎会把默认档记成「调用方显式指定」——
   // 定级理由就成了假话（谁来定档都分不清，用户也无从知道自己可以改）。
-  const out = { task: '', tier: null, domain: 'auto', cardsDir: null, feedback: false, withTask: false, lang: 'zh', stats: false, full: false };
+  const out = { task: '', tier: null, domain: 'auto', cardsDir: null, feedback: false, withTask: false, lang: 'zh', stats: false, full: false, feedbackOk: null, feedbackNo: null, feedbackReason: null };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--feedback') { out.feedback = true; }
     else if (a === '--stats') { out.stats = true; }
     else if (a === '--full') { out.full = true; }
+    else if (a === '--feedback-ok' && argv[i + 1]) { out.feedbackOk = argv[++i]; }
+    else if (a === '--feedback-no' && argv[i + 1]) { out.feedbackNo = argv[++i]; }
+    else if (a === '--reason' && argv[i + 1]) { out.feedbackReason = argv[++i]; }
     else if (a === '--with-task') { out.withTask = true; }
     else if (a === '--tier' && argv[i + 1]) { out.tier = argv[++i]; }
     else if (a === '--domain' && argv[i + 1]) { out.domain = argv[++i]; }
@@ -121,6 +124,38 @@ function buildStats(cardsDir) {
   for (const [id, n] of ranked) out.push(`  ${String(n).padStart(4)}  ${id}`);
   out.push(`零命中卡 ${zero.length} 张（先测触发词，再谈退役）：`);
   out.push(zero.length ? '  ' + zero.join(', ') : '  （无——全库都有出勤）');
+  // 输出处理率（2026-11-30 补，研究报告点名的核心指标）。
+  // 口径必须写清：分母是「扫描次数」，分子是「用户主动回填过反馈的扫描」。
+  // 大多数扫描不会有反馈——所以这里同时显示样本量，并在样本不足时明说不下结论。
+  const fbFile = path.join(os.homedir(), '.pitfall-expert', 'feedback.jsonl');
+  let fbRows = [];
+  try {
+    fbRows = fs.readFileSync(fbFile, 'utf8').split('\n').filter(l => l.trim()).flatMap(l => {
+      try { return [JSON.parse(l)]; } catch { return []; }
+    });
+  } catch { /* 没反馈文件=还没有人回填 */ }
+  const known = new Set(entries.map(e => e.ticket).filter(Boolean));
+  const matched = fbRows.filter(r => known.has(r.ticket));
+  out.push('');
+  out.push('## 输出处理率（这份报告到底有没有帮上忙）');
+  if (matched.length === 0) {
+    out.push(`还没有任何反馈记录。报告末尾会提示怎么回填（\`--feedback-ok <票据>\` / \`--feedback-no <票据>\`）。`);
+    out.push('口径：只统计用户主动回填过的扫描；不回填不等于没用，也不等于没用。');
+  } else {
+    const yes = matched.filter(r => r.useful === true).length;
+    const no = matched.length - yes;
+    out.push(`回填 ${matched.length} 条 / 扫描 ${entries.length} 次（回填率 ${(matched.length / entries.length * 100).toFixed(1)}%）`);
+    out.push(`说有用 ${yes} 条 · 说没用 ${no} 条 · 处理率 ${(yes / matched.length * 100).toFixed(0)}%（说有用的占已回填）`);
+    if (matched.length < 10) {
+      out.push(`⚠️ 样本 ${matched.length} 条，**不足以下结论**——至少 10 条才能看出趋势，30 条以上才有参考价值。`);
+    } else if (matched.length < 30) {
+      out.push(`样本 ${matched.length} 条，只能看方向；30 条以上才有参考价值。`);
+    }
+    out.push('注意：这是自选择样本——愿意回填的人本来就更可能觉得有用。真要做决策得配盲测。');
+    if (fbRows.length > matched.length) {
+      out.push(`（另有 ${fbRows.length - matched.length} 条反馈对不上任何扫描票据，已排除）`);
+    }
+  }
   if (probeCount) out.push(`（另有诊断记录 ${probeCount} 条已排除，不计入出勤）`);
   if (badLines) out.push(`⚠️ 账本坏行 ${badLines} 条已跳过`);
   if (lib.errors.length) out.push(`⚠️ 卡库加载错误 ${lib.errors.length} 条（零命中清单可能失真）：${lib.errors.map(e => e.file).join(', ')}`);
@@ -128,6 +163,20 @@ function buildStats(cardsDir) {
 }
 
 const args = parseArgs(process.argv.slice(2));
+
+// 反馈记录（2026-11-30）：用户读完报告后回填「有用/没用」，用来算输出处理率。
+// 这是唯一不跑扫描也能执行的动作——所以放在任务校验之前。
+if (args.feedbackOk || args.feedbackNo) {
+  const ticket = args.feedbackOk || args.feedbackNo;
+  const useful = Boolean(args.feedbackOk);
+  const r = require('./scanner').recordFeedback(ticket, useful, args.feedbackReason);
+  if (!r.ok) {
+    process.stderr.write(`反馈未记录：${r.error}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(`已记录：${ticket} → ${useful ? '有用' : '没用'}。想看累计处理率跑 --stats。\n`);
+  process.exit(0);
+}
 
 if (args.stats) {
   process.stdout.write(buildStats(args.cardsDir) + '\n');

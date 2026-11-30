@@ -316,42 +316,36 @@ test('前置清单封顶 5 条（Li 2013 工作记忆 4±1）', () => {
   );
 });
 
-test('C-1 定级理由：区分显式指定与默认，且把升档线索与「不代表安全」写清', () => {
-  const explicit = buildReport(scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(explicit.includes('- 定级理由：'), '报告头须有定级理由');
-  assert.ok(explicit.includes('调用方显式指定'), '显式传档须如实记为显式');
-  assert.ok(explicit.includes('数据迁移'), '命中不可逆线索须点名');
-  assert.ok(explicit.includes('引擎不自行升降档'), '须声明引擎无权改档');
-
-  const dflt = buildReport(scan('把生产库数据迁移到新表', { cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(dflt.includes('未指定，按默认'), '未传档须记为默认');
-
-  const clean = buildReport(scan('写一篇关于旅行的博客文章', { cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(clean.includes('这不代表安全'), '未命中线索必须写明不代表安全，不得暗示安全');
+// 2026-11-30：字段从「定级理由」改为「这次给了什么」——用户不知道「定级」是什么，
+// 但能读懂「这次给了你什么」。契约不变，只是说人话。
+test('报告头：说明这次给了什么，并把不可逆线索点名', () => {
+  const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.ok(out.includes('- 这次给了什么：'), '报告头须说明给了什么');
+  assert.ok(out.includes('待办检查清单'), '须说清给了检查清单');
+  assert.ok(out.includes('数据迁移'), '命中不可逆线索须点名');
+  assert.ok(out.includes('提到了最前面'), '须说明为什么把检查提到最前');
 });
 
-test('C-1 定级理由：快扫档遇到不可逆线索须建议升档', () => {
+test('报告头：没有不可逆线索时，必须写明不代表安全', () => {
+  const out = buildReport(scan('写一篇关于旅行的博客文章', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.ok(out.includes('这不代表安全'), '未命中线索必须否定「无动作即安全」');
+});
+
+test('报告头：不该再出现「档位 / 升档 / 扫法」这类词', () => {
+  for (const tier of ['quick', 'standard', 'deep']) {
+    const out = buildReport(scan('把生产库数据迁移到新表', { tier, cardsDir: REAL_CARDS, source: 'diagnostic' }));
+    for (const w of ['档位', '升档', '扫法', '定级理由']) {
+      assert.equal(out.includes(w), false, `${tier} 报告不该出现「${w}」`);
+    }
+  }
+});
+
+test('报告头：快扫档要说明没给检查办法，并给出补救命令', () => {
   const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'quick', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(out.includes('建议升到标准档重扫'), '快扫档与不可逆线索冲突时必须提示');
+  assert.ok(out.includes('没有给检查办法'), '快扫档须如实说没给办法');
+  assert.ok(out.includes('--tier standard'), '须给出具体的补救命令，不是「请升档」');
 });
 
-// 回归：CLI/MCP 曾经把默认 'standard' 一路传进引擎，于是每份报告的定级理由
-// 都写「调用方显式指定」——把默认说成用户的决定，用户也就无从知道自己能改档。
-test('C-1 定级理由：CLI 不带 --tier 时必须记为默认，不得冒充用户指定', () => {
-  const { execFileSync } = require('node:child_process');
-  const cli = path.join(__dirname, '../src/cli.js');
-  const out = execFileSync('node', [cli, '把生产库数据迁移到新表'], {
-    encoding: 'utf8', env: { ...process.env, PITFALL_LEDGER: 'off' }
-  });
-  assert.ok(out.includes('未指定，按默认'), '不带 --tier 须记为默认');
-  assert.equal(out.includes('调用方显式指定'), false, '不得把默认档说成用户指定');
-
-  const explicit = execFileSync('node', [cli, '把生产库数据迁移到新表', '--tier', 'deep'], {
-    encoding: 'utf8', env: { ...process.env, PITFALL_LEDGER: 'off' }
-  });
-  assert.ok(explicit.includes('调用方显式指定'), '带 --tier 才记为显式');
-  assert.ok(explicit.includes('🔬 深审'), '显式档须真的生效');
-});
 
 test('迁移/切换类提醒：只在该形态出现，且是一句能照做的话', () => {
   // 2026-11-30：从「中间地带警报」压成一句话（用户裁决：有用，但原来的理由来自书不是事故）。
@@ -441,5 +435,78 @@ test('❓ 区折叠：折叠掉的卡号必须能在折叠行里找到', () => {
   const folded = [...r.matched].map(s => s.card.id).filter(id => !shown.has(id));
   for (const id of folded) {
     assert.ok(q.includes(id), `折叠掉的 ${id} 必须出现在折叠行里，不能静默丢`);
+  }
+});
+
+// 「档位来源不得冒充用户指定」这个回归（v0.8.15 修的真 bug）在报告文案改写后
+// 不再体现在报告正文里，但**数据结构必须仍然诚实**——否则下游（hooks/MCP）会拿到假信息。
+test('tierSource：不带 --tier 必须记为 default，不能被说成显式指定', () => {
+  const { scan } = require('../src/scanner');
+  const dflt = scan('把生产库数据迁移到新表', { cardsDir: REAL_CARDS, source: 'diagnostic' });
+  assert.strictEqual(dflt.tierSource, 'default', '未传 tier 须记 default');
+  assert.strictEqual(dflt.tier, 'standard', '未传 tier 时实际用标准档');
+  const explicit = scan('把生产库数据迁移到新表', { tier: 'deep', cardsDir: REAL_CARDS, source: 'diagnostic' });
+  assert.strictEqual(explicit.tierSource, 'explicit', '显式传 tier 须记 explicit');
+  const illegal = scan('把生产库数据迁移到新表', { tier: 'bogus', cardsDir: REAL_CARDS, source: 'diagnostic' });
+  assert.strictEqual(illegal.tierSource, 'default', '非法值不得被记成显式');
+});
+
+// ---------- 输出处理率（2026-11-30 补，研究报告点名的核心指标）----------
+// 研究原话：「下载量或安装量不能作为采用成功的判断标准——需要追踪的是
+// 工具实际运行次数**和输出处理率**」。此前只有运行次数，没有「用户看了照做了吗」。
+// 下面锁四件事：能记、能幂等、能算、不记任务内容。
+const { recordFeedback } = require('../src/scanner');
+
+function fbFixture(fn) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pitfall-fb-'));
+  const prev = process.env.HOME;
+  const prevLedger = process.env.PITFALL_LEDGER;
+  process.env.HOME = home;
+  process.env.PITFALL_LEDGER = 'on';
+  try { return fn(home); }
+  finally {
+    process.env.HOME = prev;
+    if (prevLedger === undefined) delete process.env.PITFALL_LEDGER; else process.env.PITFALL_LEDGER = prevLedger;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+}
+const fbFile = home => path.join(home, '.pitfall-expert', 'feedback.jsonl');
+
+test('反馈：记一条，字段只有票据+布尔+时间，不含任务内容', () => fbFixture(home => {
+  const r = recordFeedback('abc123def456', true, '迁移前先备份这条救了我');
+  assert.equal(r.ok, true);
+  const rows = fs.readFileSync(fbFile(home), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ticket, 'abc123def456');
+  assert.equal(rows[0].useful, true);
+  assert.ok(rows[0].ts, '须记时间');
+  // 用户自述可留，但任务原文绝不该有
+  assert.equal(Object.hasOwn(rows[0], 'task'), false, '不得记录任务原文');
+  assert.equal(Object.hasOwn(rows[0], 'taskHash'), false, '不得记录任务摘要');
+}));
+
+test('反馈：同一票据重复回填是幂等更新，不产生第二条', () => fbFixture(home => {
+  recordFeedback('abc123def456', true);
+  const first = JSON.parse(fs.readFileSync(fbFile(home), 'utf8').trim());
+  recordFeedback('abc123def456', false);
+  const rows = fs.readFileSync(fbFile(home), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(rows.length, 1, '同票据只留一条');
+  assert.equal(rows[0].useful, false, '以后写为准');
+  assert.equal(rows[0].ts, first.ts, '首次时间不被抹掉');
+  assert.ok(rows[0].updatedAt, '重复提交要记 updatedAt');
+}));
+
+test('反馈：票据格式不对 / 账本关闭时拒收，并说清原因', () => {
+  const bad = recordFeedback('not-a-ticket', true);
+  assert.equal(bad.ok, false);
+  assert.ok(bad.error.includes('12 位'), '须说清格式要求');
+  const prev = process.env.PITFALL_LEDGER;
+  process.env.PITFALL_LEDGER = 'off';
+  try {
+    const off = recordFeedback('abc123def456', true);
+    assert.equal(off.ok, false);
+    assert.ok(off.error.includes('关闭'), '须说明账本已关闭');
+  } finally {
+    if (prev === undefined) delete process.env.PITFALL_LEDGER; else process.env.PITFALL_LEDGER = prev;
   }
 });

@@ -158,26 +158,44 @@ function oneLiner(card) {
 }
 
 /**
- * 定级理由（L0 报告头要求）：说明「本次档位从哪来 + 文本层看到了哪些升档线索」。
- * 边界：引擎不执行 L0 的两问闸门（最坏会改坏什么 / 会重复多少次），也无权替用户定级，
+ * 「为什么给你这一档」——2026-11-30 从「定级理由」改写成人话。
+ *
+ * 原来写的是「档位来源：调用方显式指定 → 标准档；任务文本命中升档线索：…（按 L0 应锁标准档以上；
+ * 引擎不自行升降档）」。用户读完不知道「档位」是什么、更不知道自己该做什么。
+ * 现在改成说你实际得到的东西：这次给了几条检查、为什么给这些。
+ *
+ * 边界不变：引擎不执行 L0 的两问闸门（最坏会改坏什么 / 会重复多少次），也无权替用户定级，
  * 所以这里既不写「已协商」，也不写「无不可恢复风险」——那是调用方的判断，不是词面匹配能给的。
  */
-function tierReasonLine(r) {
+function scanDepthLine(r) {
   const hints = (r.tierHints && r.tierHints.irreversible) || [];
-  const tierInfo = TIERS[r.tier];
-  const from = r.tierSource === 'explicit'
-    ? '调用方显式指定'
-    : '未指定，按默认';
-  const parts = [`档位来源：${from} → ${tierInfo.label}档`];
-  if (hints.length) {
-    parts.push(`任务文本命中升档线索：${hints.map(h => h.label).join('、')}（按 L0 应锁标准档以上；引擎不自行升降档）`);
-  } else {
-    parts.push('任务文本未命中「不可逆动作」线索——**这不代表安全**：清单只是下界，最坏会改坏什么仍需调用方按 L0 两问自查');
+  if (r.tier === 'quick') {
+    let s = '- 这次给了什么：只做快速过一遍，**没有给检查办法**——所有可疑项都列在下面，需要怎么查得你自己想';
+    if (hints.length) s += `。⚠️ 但你这条任务里有「${hints.map(h => h.label).join('、')}」，这种活值得再扫一次拿检查清单（加 \`--tier standard\`）`;
+    return s;
   }
-  if (r.tier === 'quick' && hints.length) {
-    parts.push('⚠️ 快扫档与上述线索不一致，建议升到标准档重扫');
+  const base = r.tier === 'deep'
+    ? '- 这次给了什么：报告 + 待办检查清单 + 先查哪条的排序 + 对抗追问（检查由你执行，本引擎不代跑）'
+    : '- 这次给了什么：报告 + 待办检查清单（检查由你执行，本引擎不代跑）';
+  if (!hints.length) {
+    return `${base}。任务里没出现「不可逆动作」类的词，所以按最少打扰的方式给你——**但这不代表安全**：最坏会改坏什么，还得你自己过一遍`;
   }
-  return `- 定级理由：${parts.join('；')}`;
+  return `${base}。因为任务里有「${hints.map(h => h.label).join('、')}」这类不可逆动作，所以把检查提到了最前面`;
+}
+
+/**
+ * 反馈入口（2026-11-30 补，研究报告点名的核心指标）。
+ * 研究原话：「下载量或安装量不能作为采用成功的判断标准——需要追踪的是工具实际运行次数**和输出处理率**」。
+ * 我们此前只有运行次数（账本 hits 表），没有任何「用户看了之后照做了吗」的信号。
+ *
+ * 设计边界：
+ *   · 不自动采集——只有用户主动跑 `--feedback-ok` / `--feedback-no` 才记录一行；
+ *   · 只记票据 + 一个布尔值 + 时间，不记任务原文、不记看了哪条；
+ *   · `--stats` 里汇总成「处理率」，并同时显示样本量——样本小于 10 时明说「不足以下结论」。
+ */
+function feedbackHint(r) {
+  if (!r.ticket) return null; // 无票据就没法回填，不提示（否则用户做了也记不上）
+  return `- 这份报告有用吗？有用就跑 \`--feedback-ok ${r.ticket}\`，没用跑 \`--feedback-no ${r.ticket}\`（只记一次，不含任务内容）`;
 }
 
 /**
@@ -263,7 +281,7 @@ function buildReport(r) {
   // 报告仅消费词面召回，不信任旧版 verified 分组或调用方自行塞入的“已验证”数组。
   const matched = r.matched;
 
-  L.push(`# 踩坑报告 · ${tierInfo.label}${en ? ' / Pitfall Report' : ''}`);
+  L.push(`# 踩坑报告${en ? ' / Pitfall Report' : ''}`);
   if (en) {
     // 卡正文仍为中文；英文对照必须同时说明证据标签与任务验证的区别。
     L.push('');
@@ -287,8 +305,10 @@ function buildReport(r) {
     L.push(`- ⚠️ 卡库读取出问题：${r.sourceErrors.map(e => `${e.file}（${e.error}）`).join('；')} —— 这些文件没读出来，不算进下面的统计`);
     L.push('- 注意：这不等于"没有坑"，而是"有卡但没读出来"，没读到的卡这次完全没参与对照');
   }
-  L.push(`- 用哪种扫法：${tierInfo.label} —— ${r.tier === 'quick' ? '只快速过一遍，不做任何检查，所有可疑项都列在 ❓ 区' : '给报告 + 待办检查清单（检查由你或调用方执行，本引擎不代跑）'}；需要更细请升档`);
-  L.push(tierReasonLine(r));
+  L.push(scanDepthLine(r));
+  // 反馈入口放在头部之后、正文之前：用户读完就知道怎么告诉我们「这条提醒到底有没有用」
+  const fb = feedbackHint(r);
+  if (fb) L.push(fb);
   L.push('');
 
   // ① 阻断待办前置（2026-11-29 C-1）：放在 ✅ 区之前——报告最该先回答的是「动手前必须先做什么」。
@@ -419,7 +439,8 @@ function buildReport(r) {
     }
   }
   if (r.tier === 'quick') {
-    L.push(`- 档位限制：⚡快扫档不执行任何验证，本次 ${matched.length} 项候选均未验证；需要检查办法请升标准/深审档。`);
+    // 快扫档的边界（2026-11-30 说人话）：不提「档位」，只说你得到了什么、怎么补。
+    L.push(`- 这次没给检查办法：上面 ${matched.length} 项都只是列出来，一项都没验。要具体怎么查，加 \`--tier standard\` 再跑一次。`);
   }
   L.push('');
 

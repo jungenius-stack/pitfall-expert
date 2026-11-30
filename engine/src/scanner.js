@@ -336,6 +336,58 @@ function appendLedger(result) {
   }
 }
 
+// ---------- 反馈记录（输出处理率）----------
+/**
+ * 记录「这份报告有用吗」——研究报告点名的核心指标。
+ * 为什么单独一个文件而不是并进 hits.jsonl：hits.jsonl 的约定是「一行=一次扫描」，
+ * 反馈是事后追加的第二个事件，混进去会让「扫描 N 次」的统计失真。
+ *
+ * 隐私边界（与账本同级）：
+ *   · 只记 ticket + 布尔 + 时间，不记任务原文、不记用户看了哪条；
+ *   · 不自动采集——只有用户显式跑 --feedback-ok / --feedback-no 才写；
+ *   · PITFALL_LEDGER=off 时同样不写（同一套开关，不另开新口子）。
+ *
+ * @param {string} ticket 报告里的运行票据（12 位十六进制）
+ * @param {boolean} useful 用户说有用(true) / 没用(false)
+ * @param {string} reason 可选的补充说明（用户自述，最长 200 字）
+ * @returns {{ok: boolean, error?: string}}
+ */
+function recordFeedback(ticket, useful, reason) {
+  // 顺序有讲究：先查用户输入（格式），再查环境（账本开关）。
+  // 用户抄错票据时最该先告诉他抄错了——报「账本已关闭」等于答非所问。
+  if (!/^[0-9a-f]{12}$/.test(String(ticket || ''))) return { ok: false, error: '票据格式不对：应为 12 位小写十六进制（照抄报告头那串）' };
+  if (process.env.PITFALL_LEDGER === 'off') return { ok: false, error: '账本已关闭（PITFALL_LEDGER=off），反馈未记录' };
+  try {
+    const dir = path.join(os.homedir(), '.pitfall-expert');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, 'feedback.jsonl');
+    // 同一张票据只接受一次反馈：重复调用以后写为准会在统计里造成同一次扫描算两次。
+    // 这里做的是「幂等更新」——重写时保留原时间戳，只改 useful/reason。
+    let rows = [];
+    try {
+      rows = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim()).flatMap(l => {
+        try { return [JSON.parse(l)]; } catch { return []; }
+      });
+    } catch { /* 文件不存在=第一次反馈 */ }
+    const existing = rows.find(r => r.ticket === ticket);
+    const now = new Date().toISOString();
+    const entry = {
+      schemaVersion: 1,
+      // 首次提交记 ts；之后重复提交保留原 ts、只更新 updatedAt——这样「第一次反馈」的时间不被后续改动抹掉
+      ts: existing ? existing.ts : now,
+      ticket,
+      useful: useful === true
+    };
+    if (existing) entry.updatedAt = now;
+    if (reason) entry.reason = String(reason).slice(0, 200);
+    const next = rows.filter(r => r.ticket !== ticket).concat([entry]);
+    fs.writeFileSync(file, next.map(r => JSON.stringify(r)).join('\n') + '\n', { mode: 0o600 });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: `反馈写入失败：${e.message}` };
+  }
+}
+
 // ---------- 主扫描流程 ----------
 
 function scan(task, opts = {}) {
@@ -452,7 +504,7 @@ function scan(task, opts = {}) {
 }
 
 module.exports = {
-  scan, loadCards, tokenize, scoreCard, detectDomain, triggerVariants,
+  scan, loadCards, recordFeedback, tokenize, scoreCard, detectDomain, triggerVariants,
   detectMidzoneHints, detectIrreversibleHints,
   DOMAINS, TIERS, DEFAULT_CARDS_DIR
 };
