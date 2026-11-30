@@ -286,7 +286,10 @@ function buildReport(r) {
   {
     const t = String(r.task || '').replace(/\s+/g, ' ').trim();
     const short = t.length > 40 ? t.slice(0, 40) + '…' : t;
-    L.push(`# 踩坑报告：${short}${en ? ' / Pitfall Report' : ''}`);
+    // 2026-11-30 盲测抓到的矛盾：标题断言「把线上数据删掉」，正文却说「如果那条命令确认是只读的…」
+    // 报告自己不确定任务是不是在删数据，标题就不该用肯定语气复述任务。
+    // 加引号标明「这是你的原话」，不是报告的判断——判断在下面。
+    L.push(`# 踩坑报告：你说的是「${short}」${en ? ' / Pitfall Report' : ''}`);
   }
   if (en) {
     // 卡正文仍为中文；英文对照必须同时说明证据标签与任务验证的区别。
@@ -299,6 +302,29 @@ function buildReport(r) {
   // 2026-11-30 第二轮：报告头只留「这次给你什么」一句话，其余全挪到末尾的技术附注。
   // 用户打开报告第一个问题永远是「我该干什么」，不是「你怎么算的」。
   // 实测：原来前五行元数据把第一屏全占了，「动手前必须完成的检查」要到第六屏才出现。
+  // 「你给的信息够不够我判断」（2026-11-30 盲测补，两个盲测者都卡在这）
+  // 盲测原话：「报告没拿到那条命令，所以它无法判断『删除』是真删数据还是删代码、
+  //           那条连接是只读还是可写」——这是整份报告最大的信息缺失，两版都有。
+  // 做法：自查任务描述里有没有三样关键信息，缺哪样就明说缺。
+  // 边界：不因为缺信息就拒绝出报告（那样用户什么也拿不到）；而是把「我判断不了的边界」写清楚。
+  {
+    const t = String(r.task || '');
+    const hasCmd = /\b(select|delete|drop|truncate|update|insert|alter|create|rm|mv|cp|curl|wget|kubectl|terraform|docker|git\s+push|npm\s+publish)\b/i.test(t)
+      || /(SELECT|DELETE|DROP|TRUNCATE|UPDATE|INSERT|ALTER|CREATE)/.test(t);
+    const hasEnv = /生产|线上|prod(uction)?|测试|本地|staging|预发|灰度/i.test(t);
+    const hasTarget = /表|库|table|database|文件|目录|服务|配置|集群|实例|容器/i.test(t);
+    const missing = [];
+    if (!hasCmd) missing.push('**要跑的原始命令**（现在只有一句描述，我只能从词面反推，推不准）');
+    if (!hasTarget) missing.push('**动的是哪个对象**（哪张表 / 哪个库 / 哪些文件）');
+    if (!hasEnv) missing.push('**在哪个环境**（生产 / 测试 / 本地）');
+    if (missing.length) {
+      L.push('');
+      L.push('> **这份报告判断不了两件事，因为你没告诉我**：');
+      missing.forEach((m, i) => L.push(`> ${i + 1}. ${m}`));
+      L.push('> 把上面这些补上再扫一次（或直接把命令贴给我），能给出更准的结论。现在这份是按字面猜的。');
+      L.push('');
+    }
+  }
   L.push(scanDepthLine(r));
   if (r.sourceErrors.length) {
     L.push(`- ⚠️ 卡库读取出问题：${r.sourceErrors.map(e => `${e.file}（${e.error}）`).join('；')} —— 这些文件没读出来，不算进下面的统计`);
@@ -340,10 +366,16 @@ function buildReport(r) {
       L.push(`${i + 1}. [ ] **${h.label}** — ${ACTION_SELFCHECK[h.key]}`);
     });
     L.push('');
-    L.push('> 以上是这类动作的通用水位线，不是针对你这个任务的风险判定——它由任务里出现的动作词触发，和具体项目无关。');
-    // 有动作时的否证条件：这里的判断是「任务含 X 类动作」，反方向也允许被推翻——
-    // 如果任务其实是只读的（例如只是「查询线上数据」而没写），上面这些问题就是多余的。
-    L.push(`> 这个判断也可以被推翻：如果「${actionKeys.map(h => h.label).join('、')}」只是任务里的修饰词（例如只是查询/查看，没有写操作），那这些检查项对你多余，可跳过——但请先确认那条命令确实是只读的。`);
+    // 2026-11-30 盲测改版：原来这里有两句紧挨着的免责——
+    //   ①「以上是通用水位线，不是针对你这个任务的风险判定」
+    //   ②「这个判断也可以被推翻…这检查项对你多余，可跳过」
+    // 两个盲测者都停在这一段，其中一个原话：
+    //   「它给自己留了对称的退路，所以它无法替我做任何决定。」
+    // 问题不是「该不该免责」，是**两句挨着写等于自我抵消**：
+    // 前一句说「我判断了」，后一句说「你不必听」，读者读完不知道该做还是不该做。
+    //
+    // 现在只留一句「什么条件下这些不适用」——把它写成**可满足的条件**，不是可以跳过的退路。
+    L.push(`> 上面这些是「${actionKeys.map(h => h.label).join('、')}」这类动作的通用水位线，不是对你这个任务的裁决。**如果你那条命令确认是只读的**（纯查询/查看，不写不删），这些不适用；确认不了就按上面的做。`);
   }
 
   // 卡图层：卡库按 triggers 归到同类动作的高损失卡。明确标「归类」而非「相关性判断」。
@@ -365,7 +397,14 @@ function buildReport(r) {
     }
     if (sel.missingClasses.length) {
       L.push('');
-      L.push(`> 卡库覆盖缺口：识别到「${sel.missingClasses.join('、')}」动作，但库里没有归到这一类、且达到门槛（损失 ≥8，或损失 ≥6 且可能性 ≥7）的卡。这类动作目前只能靠上面第 ${actionKeys.findIndex(h => h.key === sel.missingClasses[0]) + 1} 条的水位线问题自查。`);
+      // 2026-11-30 盲测抓到的歧义：上一行刚说「（1 条）」，这一行说「没有…的卡」——
+      // 两句指的不是同一类，但挨着放读起来像自相矛盾。
+      // 现在明说「哪一类缺、哪一类有」，不再让读者自己去对齐。
+      const shownCards = sel.cards.length ? sel.cards : [];
+      const shownClasses = [...new Set(shownCards.flatMap(c => cardActionClasses(c).filter(k => actionKeys.some(h => h.key === k))))];
+      L.push(`> 注意：上面那 ${shownCards.length} 条属于「${shownClasses.join('、') || '无'}」，` +
+        `而「${sel.missingClasses.join('、')}」这一类**库里一张够分量的卡都没有**（不是「没坑」，是「我们没写」）。` +
+        `这一类只能靠上面第 ${actionKeys.findIndex(h => h.key === sel.missingClasses[0]) + 1} 条那条自查问题。`);
     }
     // 差一档的卡：如实告诉用户「有这么张卡，但按门槛它不够格」。
     // 这比只说「没卡」诚实——用户有权知道自己被门槛挡掉了什么，也有权不认同这个门槛。
@@ -391,7 +430,7 @@ function buildReport(r) {
   // 2026-11-30：「逐条对照率 100%」会被读成「100% 准确」，实际只是「每张都拿去比了一遍」。
   // explain-the-number：说出这个数字到底在测什么。
   L.push(`- 把 **${r.cardsLoaded} 张**坑卡逐张拿去比了一遍，覆盖 ${scannedDomains} 个领域。`);
-  L.push('  这个「全部比过」只说明流程完整，**不说明准确率**——比了多少张和判对多少张是两件事（见下方盲区）');
+  L.push('  这个「全部比过」只说明流程完整，**不说明准确率**——比了多少张和判对多少张是两件事（见「这次看不到什么」那一节）');
   L.push(`- 从库里筛出 **${matched.length} 条**与本次任务相关的候选${matched.length === 0 ? '（本次没有匹配到）' : ''}`);
   if (matched.length > 0) {
     const listed = matched.slice(0, 5).map(s => s.card.id).join('、');
@@ -549,7 +588,7 @@ function buildReport(r) {
   // 说出这个数字是什么（pstack explain-the-number）：128 是什么、波动在哪、限制是什么
   L.push(`- 扫了多少：本地卡库 ${r.cardsLoaded} 张，全部过了一遍（${coverageLine(r.coverage)}）。` +
     `这个数只跟你装的是哪个版本的卡库有关，和任务难度无关；**它证明「扫过」，不证明「扫到了」**`);
-  L.push('- 扫描方式：从本地卡库按任务描述筛出可能相关的条目（词面匹配，不做语义推理，也不跑检查）');
+  L.push('- 扫描方式：拿你这句话去卡库里找字面对得上的条目（只看字面，不做语义推理，也不跑任何检查）');
   if (r.showTicket === true) {
     if (!r.ticket) L.push(`- 运行票据：**未签发**（${r.ledgerStatus === 'failed' ? '账本写入失败' : '账本关闭或无可核对记录'}，本次无账本凭据可核；不等于引擎未运行）`);
     else L.push(`- 运行票据：\`${r.ticket}\`（${r.ts ? r.ts.slice(0, 19).replace('T', ' ') + ' UTC' : ''}｜本机运行记录，已同步记入账本；不是防伪签名，不证明验证器已执行；引用时须原样抄写）`);

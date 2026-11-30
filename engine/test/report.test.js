@@ -179,9 +179,10 @@ test('C-1 阻断待办：卡库缺这一动作类时如实披露缺口，不拿�
   const out = buildReport(scan('把服务上线', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
   const block = out.split('## ✅ 这次扫描确认了什么')[0];
   assert.ok(block.includes('发布/部署'), '须识别到发布动作并给自查问题');
-  assert.ok(block.includes('卡库在这一类动作上没有高损失卡') || block.includes('卡库覆盖缺口'),
-    '卡库缺口必须披露');
-  assert.ok(block.includes('不是「这类动作没坑」') || block.includes('不是「这类动作没坑」，而是'),
+  // 2026-11-30 盲测改版：原来这句只写「卡库覆盖缺口」，但紧跟在「（1 条）」后面读起来
+  // 像自相矛盾（盲测者原话：「一句说有，一句说没有」）。现在明说哪一类有、哪一类没有。
+  assert.ok(block.includes('库里一张够分量的卡都没有'), '卡库缺口必须披露');
+  assert.ok(block.includes('不是「没坑」，是「我们没写」') || block.includes('不是「没坑」'),
     '缺口不得被读成没坑');
 });
 
@@ -278,11 +279,18 @@ test('否证条件：无动作任务必须给出可核对的推翻信号', () =>
   assert.equal(block.includes('如有疑问请重新评估'), false, '否证条件不得是空话');
 });
 
-test('否证条件：有动作任务也须说明什么情况下这些检查是多余的', () => {
+// 2026-11-30 盲测改版：原来这里有两句紧挨着的免责（「通用水位线」+「也可以被推翻…可跳过」），
+// 两个盲测者都停在这段，一个原话：「它给自己留了对称的退路，所以无法替我做任何决定。」
+// 现在合并成一句，把「可跳过」改成**可满足的条件**（确认只读才不适用）。
+test('免责只写一次：「什么条件下不适用」要写成可满足的条件，不是退路', () => {
   const out = buildReport(scan('把线上的数据删掉', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
   const block = out.split('## ✅ 这次扫描确认了什么')[0];
-  assert.ok(block.includes('这个判断也可以被推翻'), '动作判断同样须可推翻');
-  assert.ok(block.includes('只读'), '须说明只读场景下检查多余——否则用户无法判断要不要跳过');
+  assert.ok(block.includes('如果你那条命令确认是只读的'), '须写明不适用的条件');
+  assert.ok(block.includes('确认不了就按上面的做'), '条件不满足时的默认动作须明确');
+  // 盲测抓到的原病：两句免责挨着写 = 自我抵消
+  assert.equal(block.includes('这个判断也可以被推翻'), false, '旧的第二句免责不该回流');
+  const disclaimers = (block.match(/通用水位线/g) || []).length;
+  assert.equal(disclaimers, 1, `「通用水位线」只该出现一次（实际 ${disclaimers}）`);
 });
 
 // 差一档披露（2026-11-29 补）：卡库在「发布」类只有 SEC-008（S7O6），差一档。
@@ -515,4 +523,29 @@ test('反馈：票据格式不对 / 账本关闭时拒收，并说清原因', ()
   } finally {
     if (prev === undefined) delete process.env.PITFALL_LEDGER; else process.env.PITFALL_LEDGER = prev;
   }
+});
+
+// ---------- 缺信息提示（2026-11-30 盲测补）----------
+// 两个盲测者都卡在同一处：「报告没拿到那条命令，所以判断不了删的是数据还是代码、
+// 那条连接是只读还是可写」。这是报告最大的信息缺失，旧版新版都有。
+// 现在：缺失的关键信息必须在报告开头明说，不许假装能判断。
+test('缺信息：任务描述太糊时，报告开头明说判断不了什么', () => {
+  const out = buildReport(scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  const block = out.split('## ⚠️')[0];
+  assert.ok(block.includes('这份报告判断不了'), '须明说判断不了');
+  assert.ok(block.includes('原始命令'), '须点名缺原始命令');
+  assert.ok(block.includes('补上再扫一次') || block.includes('贴给我'), '须给出补救动作');
+});
+
+test('缺信息：任务描述完整时不出现这些提示', () => {
+  const out = buildReport(scan('DELETE FROM users WHERE id=1; 在生产库执行', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  const block = out.split('## ⚠️')[0];
+  assert.equal(block.includes('判断不了'), false, '信息完整时不该再要信息');
+});
+
+test('缺信息：三种缺法分别点名，不笼统说「信息不足」', () => {
+  const noCmd = buildReport(scan('把用户表迁移到新库', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' })).split('## ⚠️')[0];
+  assert.ok(noCmd.includes('原始命令'), '缺命令须点名');
+  const noEnv = buildReport(scan('删除 users 表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' })).split('## ⚠️')[0];
+  assert.ok(noEnv.includes('在哪个环境'), '缺环境须点名');
 });
