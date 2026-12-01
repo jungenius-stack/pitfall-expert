@@ -21,9 +21,18 @@ function parseArgs(argv) {
     if (a === '--feedback') { out.feedback = true; }
     else if (a === '--stats') { out.stats = true; }
     else if (a === '--full') { out.full = true; }
-    else if (a === '--feedback-ok' && argv[i + 1]) { out.feedbackOk = argv[++i]; }
-    else if (a === '--feedback-no' && argv[i + 1]) { out.feedbackNo = argv[++i]; }
-    else if (a === '--reason' && argv[i + 1]) { out.feedbackReason = argv[++i]; }
+    // 2026-12-01 修：原来写 `&& argv[i+1]`，参数缺值时条件为假 → 落到最后的 rest.push(a)，
+    // 「--feedback-ok」被当成任务文本的一部分（实测报告标题变成「…删掉 --feedback-ok」）。
+    // 参数缺值必须明确报错，不能静默吞进任务描述。
+    else if (a === '--feedback-ok' || a === '--feedback-no' || a === '--reason') {
+      if (!argv[i + 1] || argv[i + 1].startsWith('--')) {
+        process.stderr.write(`错误：${a} 后面要跟一个值（票据或说明文字）。\n`);
+        process.exit(2);
+      }
+      if (a === '--feedback-ok') out.feedbackOk = argv[++i];
+      else if (a === '--feedback-no') out.feedbackNo = argv[++i];
+      else out.feedbackReason = argv[++i];
+    }
     else if (a === '--with-task') { out.withTask = true; }
     else if (a === '--tier' && argv[i + 1]) { out.tier = argv[++i]; }
     else if (a === '--domain' && argv[i + 1]) { out.domain = argv[++i]; }

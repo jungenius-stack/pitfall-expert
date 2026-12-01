@@ -549,3 +549,31 @@ test('缺信息：三种缺法分别点名，不笼统说「信息不足」', ()
   const noEnv = buildReport(scan('删除 users 表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' })).split('## ⚠️')[0];
   assert.ok(noEnv.includes('在哪个环境'), '缺环境须点名');
 });
+
+// ---------- CLI 参数缺值 bug（2026-12-01 实测抓到）----------
+// 原写法 `if (a === '--feedback-ok' && argv[i+1])`：参数缺值时条件为假 → 落到 rest.push(a)，
+// 于是「--feedback-ok」被当成任务文本的一部分（实测报告标题变成「…删掉 --feedback-ok」）。
+// 参数缺值必须明确报错，不能静默吞进任务描述。
+test('CLI：--feedback-ok / --feedback-no / --reason 缺值时报错，不吞进任务', () => {
+  const { execFileSync } = require('node:child_process');
+  const cli = path.join(__dirname, '../src/cli.js');
+  for (const flag of ['--feedback-ok', '--feedback-no', '--reason']) {
+    let stderr = '', status = 0;
+    try {
+      execFileSync('node', [cli, '把线上数据删掉', flag], { encoding: 'utf8', stdio: 'pipe' });
+    } catch (e) { status = e.status; stderr = e.stderr || ''; }
+    assert.equal(status, 2, `${flag} 缺值应退出 2`);
+    assert.ok(stderr.includes('后面要跟一个值'), `${flag} 缺值须说明原因`);
+  }
+});
+
+test('CLI：--feedback-ok 指向 --reason 时也报错（不能把下一个 flag 当值）', () => {
+  const { execFileSync } = require('node:child_process');
+  const cli = path.join(__dirname, '../src/cli.js');
+  let status = 0, stderr = '';
+  try {
+    execFileSync('node', [cli, '--feedback-ok', '--reason', '说明'], { encoding: 'utf8', stdio: 'pipe' });
+  } catch (e) { status = e.status; stderr = e.stderr || ''; }
+  assert.equal(status, 2);
+  assert.ok(stderr.includes('后面要跟一个值'), '不能把下一个 --flag 当值');
+});
