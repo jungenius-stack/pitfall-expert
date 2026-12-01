@@ -198,10 +198,19 @@ fi
 say "✓ 技能源与卡库在位"
 
 # 引擎依赖检查（仅提示，不阻塞）
+#
+# 2026-12-02 改成真跑一次，不再只看 js-yaml 在不在。
+# 只看文件会漏：js-yaml 在、argparse 缺，照样报「引擎就绪」，第一次真扫才炸。
+# 判据 = CLI 真能出一份报告（这是「引擎可用」唯一可靠的信号）。
+# 探针任务必须够长——CLI 有个「任务描述过短」的拒绝门，用「测试」两字会被它拒掉，
+# 于是把「能跑」误判成「依赖不全」（2026-12-02 自己踩的）。
 ENGINE_HINT="技能已装好（模型读卡模式）；引擎需 Node.js + js-yaml"
 if [ "${NODE_OK}" = "yes" ]; then
-  if node -e "try{require('${SKILL_SRC}/engine/node_modules/js-yaml')}catch(e){process.exit(1)}" 2>/dev/null; then
-    ENGINE_HINT="引擎就绪（包内已带 js-yaml），可直接扫描"
+  if _PROBE=$(node "${SKILL_SRC}/engine/src/cli.js" "把线上数据库迁移到新版本" --tier quick 2>&1) && \
+     printf '%s' "${_PROBE}" | grep -q "踩坑报告"; then
+    ENGINE_HINT="引擎就绪（包内已带依赖，实测能出报告），可直接扫描"
+  elif [ -d "${SKILL_SRC}/engine/node_modules/js-yaml" ]; then
+    ENGINE_HINT="引擎文件在但跑不起来（依赖不全）——技能仍可用，走 AI 读卡模式"
   fi
 fi
 

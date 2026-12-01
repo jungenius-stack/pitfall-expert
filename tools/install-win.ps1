@@ -41,7 +41,7 @@ foreach ($c in $Candidates) {
 if (-not $SkillSrc) {
   Write-Host ""
   Write-Host "找不到技能文件。" -ForegroundColor Red
-  Write-Host "请确认：这个安装文件和 pitfall-expert-full 文件夹在同一个位置。" -ForegroundColor Yellow
+  Write-Host "请确认：这个安装文件和解压出来的「技能」文件夹在同一个位置。" -ForegroundColor Yellow
   Write-Host ""
   Write-Host "按任意键关闭..."
   $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
@@ -174,9 +174,6 @@ Write-Step "2/3 写全局规则（让 AI 每次对话都看到）"
 # 用户亲自在 WorkBuddy 设置里填了一次，我全盘扫描后确认它写到这里：
 #   %USERPROFILE%\.workbuddy\app\app-config.json  →  personalization.customPrompt
 #
-# 注意不要写 SOUL.md：那个文件的 read_when 是「Before important replies」，
-# 只在重要回复前读，不是每次生效。这是我自己之前差点写错的地方。
-#
 # 写入方式：追加，用起止标记包住，重装时先删旧块再写新块（幂等，不会越装越长）。
 # 用户已有的自定义指令不会被覆盖——新规则接在他原文后面。
 
@@ -258,14 +255,29 @@ if (Test-Path $cardsDir) {
   Write-Bad "卡库缺失——装上也用不了"
 }
 
-# 引擎完整性
+# 引擎完整性（2026-12-02 改成真跑，不再只看文件在不在）
+#
+# 原来只 Test-Path 就报「引擎：在」——文件在但依赖缺一样会这样：
+# 报告 ✅ 引擎在，用户第一次真扫发现 MODULE_NOT_FOUND。
+# 判据改成「能加载卡库」，这是引擎能不能用的唯一可靠信号。
 $engineCli = Join-Path $SkillSrc 'engine\src\cli.js'
-if (Test-Path $engineCli) {
-  Write-Ok "引擎：在（有 Node.js 就能跑）"
+$engineDecide = Join-Path $SkillSrc 'engine\src\scanner.js'
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if ((Test-Path $engineDecide) -and $nodeCmd) {
+  $probe = & node -e "try{const{loadCards}=require('$($engineDecide -replace '\\','/')');const r=loadCards('$($cardsDir -replace '\\','/')');process.exit(r.errors.length?1:0)}catch(e){process.exit(2)}" 2>&1
+  if ($LASTEXITCODE -eq 0) {
+    Write-Ok "引擎：能跑（实测加载卡库成功）"
+  } elseif ($LASTEXITCODE -eq 2) {
+    Write-Bad "引擎：文件在但依赖缺失（会被当成没装）——把整个「技能」文件夹重新复制一次"
+  } else {
+    Write-Bad "引擎：卡库读取失败——包可能不完整"
+  }
+} elseif (Test-Path (Join-Path $SkillSrc 'engine\cli.js')) {
+  Write-Ok "引擎：在（精简版）"
+} elseif (-not $nodeCmd) {
+  Write-Warn "引擎：有文件但没 Node.js 跑不了（AI 改成自己读卡，慢一点但能用）"
 } else {
-  $flatCli = Join-Path $SkillSrc 'engine\cli.js'
-  if (Test-Path $flatCli) { Write-Ok "引擎：在（精简版）" }
-  else { Write-Warn "引擎：没有（只能让 AI 自己读卡，慢一点但能用）" }
+  Write-Warn "引擎：没有（AI 自己读卡，慢一点但能用）"
 }
 
 # Node.js 检查

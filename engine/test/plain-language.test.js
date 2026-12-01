@@ -55,7 +55,21 @@ function internalTerms() {
 }
 
 const TERMS = internalTerms();
-const findJargon = (text) => TERMS.filter(w => text.includes(w));
+
+/**
+ * 检查前先抹掉每次运行都会变的部分。
+ *
+ * 2026-12-02 修：票据是 12 位随机 hex（`--feedback-ok <ticket>` / `运行票据：<ticket>`），
+ * 而 findJargon 用的是子串匹配。随机串里恰好出现术语片段（dd/ee/…）的概率不高但存在——
+ * 于是这个测试偶尔红一次，重跑又绿（实测跑 10 轮撞到 1 次）。
+ * 那不是报告用了黑话，是测试把随机数据当正文查了。
+ */
+const stabilize = (text) => text
+  .replace(/--feedback-(ok|no) [0-9a-f]{12}/g, '--feedback-$1 <TICKET>')
+  .replace(/运行票据：`[0-9a-f]{12}`/g, '运行票据：`<TICKET>`')
+  .replace(/运行票据：`<TICKET>`（[^｜]*/g, '运行票据：`<TICKET>`（<TIME>');
+
+const findJargon = (text) => TERMS.filter(w => stabilize(text).includes(w));
 
 function fixture(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pitfall-plain-'));
