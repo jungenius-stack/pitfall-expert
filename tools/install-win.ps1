@@ -13,12 +13,12 @@
 #      & "C:\你解压的路径\安装.ps1"
 #
 # 它做三件事：
-#   ① 把技能复制到三端（Qoder / WorkBuddy / DeepSeek Harness）
-#   ② 往三端的配置文件里写「全局规则块」（让 AI 每次对话都看到）
+#   ① 把技能复制到各端（WorkBuddy 中国版 / 国际版 / Qoder / DSH，装在哪个装哪个）
+#   ② 往各端的配置文件里写「全局规则块」（让 AI 每次对话都看到）
 #   ③ 装完自动检查一遍，告诉你成没成
 #
 # 它不会动的：你的其他技能、你的配置里的其他内容
-# 它会改的：三端目录下的 pitfalls-expert 文件夹 + 三个配置文件的「踩坑规则」块
+# 它会改的：各端目录下的 pitfall-expert 文件夹 + 各端配置里的「踩坑规则」块
 # 改配置文件前会自动备份（同目录下 .bak-时间戳）
 # ============================================================
 
@@ -137,23 +137,28 @@ Write-Host "============================================" -ForegroundColor White
 Write-Host ""
 Write-Host "技能源: $SkillSrc"
 
-# ---------- 1. 复制技能到三端 ----------
-Write-Step "1/3 装技能（三端）"
+# ---------- 1. 复制技能到各端 ----------
+Write-Step "1/3 装技能"
 
+# 四个端，与 AI-安装说明.md 第 2 步的表保持一致（2026-12-01 对齐）。
+# 脚本和 AI 说明书是两条独立的安装路径，端清单漂移过一次：
+# 脚本缺 WorkBuddy 国际版，AI 说明缺 DSH。现在两边都是这 4 个，
+# 改一边时必须同步另一边。
 $installed = 0
 $targets = @(
-  @{ Dir = (Join-Path $HomeDir '.qoder\skills');     Label = 'Qoder' },
-  @{ Dir = (Join-Path $HomeDir '.workbuddy\skills'); Label = 'WorkBuddy' },
-  @{ Dir = (Join-Path $HomeDir '.dsh\skills');       Label = 'DeepSeek Harness' }
+  @{ Dir = (Join-Path $HomeDir '.workbuddy\skills');    Label = 'WorkBuddy 中国版' },
+  @{ Dir = (Join-Path $HomeDir '.workbuddy-ai\skills'); Label = 'WorkBuddy 国际版' },
+  @{ Dir = (Join-Path $HomeDir '.qoder\skills');        Label = 'Qoder' },
+  @{ Dir = (Join-Path $HomeDir '.dsh\skills');          Label = 'DeepSeek Harness' }
 )
 foreach ($t in $targets) {
   if (Copy-Skill $t.Dir $t.Label) { $installed++ }
 }
 
 if ($installed -eq 0) {
-  Write-Bad "三端目录一个都没找到——这三个软件都没装，或者装在了别的位置。"
+  Write-Bad "一个客户端目录都没找到——WorkBuddy / Qoder / DSH 可能都还没装，或装在了别的位置。"
   Write-Host ""
-  Write-Host "请把这三个软件的「技能」或「插件」页面截图发给我，我看一下装在哪。" -ForegroundColor Yellow
+  Write-Host "请把你在用的那个软件的「技能」或「插件」页面截图发给我，我看一下装在哪。" -ForegroundColor Yellow
   Write-Host ""
   Write-Host "按任意键关闭..."
   $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
@@ -174,14 +179,16 @@ Write-Step "2/3 写全局规则（让 AI 每次对话都看到）"
 # 写入方式：追加，用起止标记包住，重装时先删旧块再写新块（幂等，不会越装越长）。
 # 用户已有的自定义指令不会被覆盖——新规则接在他原文后面。
 
-$WbCfg = Join-Path $HomeDir '.workbuddy\app\app-config.json'
 $RuleFile = Join-Path $ScriptDir '规则块.txt'
 $MarkStart = '【踩坑专家·全局规则】'
 $MarkEnd   = '【踩坑专家·全局规则结束】'
 
-if ((Test-Path $WbCfg) -and (Test-Path $RuleFile)) {
+# 两个 WorkBuddy 实例都要写（中国版 + 国际版）。
+# 2026-12-01 实测：朋友机器上两个目录可能同时存在，只写一个等于只对一半会话生效。
+function Write-GlobalRule($cfgPath, $label) {
+  if (-not (Test-Path $cfgPath)) { Write-Warn "${label} : 没装或没启动过，跳过常驻指令"; return }
   try {
-    $raw = Get-Content $WbCfg -Raw -Encoding UTF8
+    $raw = Get-Content $cfgPath -Raw -Encoding UTF8
     $json = $raw | ConvertFrom-Json
 
     if (-not $json.personalization) {
@@ -204,19 +211,23 @@ if ((Test-Path $WbCfg) -and (Test-Path $RuleFile)) {
 
     # 备份原文件
     $stamp = Get-Date -Format 'yyyyMMddHHmmss'
-    Copy-Item $WbCfg "$WbCfg.bak-$stamp" -Force
+    Copy-Item $cfgPath "$cfgPath.bak-$stamp" -Force
 
-    $json | ConvertTo-Json -Depth 20 | Set-Content $WbCfg -Encoding UTF8 -NoNewline
-    Write-Ok "WorkBuddy : 已写入常驻指令（app-config.json → personalization.customPrompt）"
+    $json | ConvertTo-Json -Depth 20 | Set-Content $cfgPath -Encoding UTF8 -NoNewline
+    Write-Ok "${label} : 已写入常驻指令（app-config.json → personalization.customPrompt）"
     Write-Host "      （你原来填的内容保留了，新规则接在后面）" -ForegroundColor Gray
   } catch {
-    Write-Bad "写 WorkBuddy 常驻指令失败：$($_.Exception.Message)"
-    Write-Host "      文件在：$WbCfg" -ForegroundColor Yellow
+    Write-Bad "${label} : 写常驻指令失败：$($_.Exception.Message)"
+    Write-Host "      文件在：$cfgPath" -ForegroundColor Yellow
     Write-Host "      也可以手动把 规则块.txt 的内容粘到 WorkBuddy 设置的「给 WorkBuddy 的指令」里" -ForegroundColor Yellow
   }
+}
+
+if (Test-Path $RuleFile) {
+  Write-GlobalRule (Join-Path $HomeDir '.workbuddy\app\app-config.json')    'WorkBuddy 中国版'
+  Write-GlobalRule (Join-Path $HomeDir '.workbuddy-ai\app\app-config.json') 'WorkBuddy 国际版'
 } else {
-  if (-not (Test-Path $WbCfg)) { Write-Warn "WorkBuddy : 没装或没启动过，跳过常驻指令" }
-  if (-not (Test-Path $RuleFile)) { Write-Warn "找不到 规则块.txt，跳过常驻指令" }
+  Write-Warn "找不到 规则块.txt，跳过常驻指令"
 }
 
 Write-Host ""

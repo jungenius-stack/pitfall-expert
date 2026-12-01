@@ -82,44 +82,17 @@ else
 fi
 
 # 2d. 本机副本一致性（元坑⑲副本滞后两次发作均靠体检发现；CI/无副本环境自动跳过）
-#     2026-10-26 升级：仓库环境下比整文件 shasum（version 行相同但内容旧的副本曾静默过门——~/Doubao 残留实录）
-if [ -f "$REPO_ROOT/CHANGELOG.md" ] && [ -n "${SKILL_VERSION:-}" ]; then
-  COPY_FOUND=0; COPY_BAD=0
-  SRC_SKILL="$REPO_ROOT/skills/pitfall-expert/SKILL.md"
-  # 门清单与 sync-all-agents.sh 的 TARGET_SKILL_DIRS 必须同源（元坑⑲：两处硬编码=两个漂移面，本行已三次发作）
-  for cdir in "$HOME/.agents/skills/pitfall-expert" "$HOME/.claude/skills/pitfall-expert" "$HOME/.workbuddy/skills/pitfall-expert" "$HOME/.workbuddy-ai/skills/pitfall-expert" "$HOME/.dsh/skills/pitfall-expert" "$HOME/.codex/skills/pitfall-expert" "$HOME/.agnes/skills/pitfall-expert" "$HOME/Library/Application Support/Doubao/Profile 1/.doubao/agent_mode/workspace/.user_skills/pitfall-expert"; do
-    if [ -d "$cdir" ]; then
-      COPY_FOUND=$((COPY_FOUND + 1))
-      if [ ! -f "$cdir/SKILL.md" ]; then
-        fail "副本缺失：${cdir}/SKILL.md（已装目录不完整，不能当作未安装跳过）"
-        COPY_BAD=1
-        continue
-      fi
-      if [ -f "$SRC_SKILL" ] && command -v shasum >/dev/null 2>&1; then
-        # 仓库环境：整文件比对（内容盲区关闭）
-        if [ "$(shasum "$cdir/SKILL.md" | cut -d' ' -f1)" != "$(shasum "$SRC_SKILL" | cut -d' ' -f1)" ]; then
-          fail "副本内容漂移：${cdir}/SKILL.md 与仓库源不一致——重跑 sync-all-agents.sh（version 相同内容旧也会被抓）"
-          COPY_BAD=1
-        fi
-      else
-        # 副本环境降级：比 version 行（无源可比）
-        CV=$(grep -m1 '^  version:' "$cdir/SKILL.md" 2>/dev/null | sed 's/^  version:[[:space:]]*//')
-        if [ -n "${CV:-}" ] && [ "$CV" != "$SKILL_VERSION" ]; then
-          fail "副本版本漂移：${cdir} 停在 ${CV} ≠ 仓库 ${SKILL_VERSION}——重跑 install.sh 刷新（元坑⑲：副本滞后静默发作）"
-          COPY_BAD=1
-        fi
-      fi
-    fi
-  done
-  if [ $COPY_FOUND -eq 0 ]; then
-    pass "副本一致性：本机无已装副本（CI 环境），跳过"
-  elif [ $COPY_BAD -eq 0 ]; then
-    if [ -f "$SRC_SKILL" ]; then
-      pass "副本一致性：${COPY_FOUND} 个本机副本 SKILL.md 与仓库源逐字节一致（shasum）"
-    else
-      pass "副本一致性：${COPY_FOUND} 个本机副本全部 = ${SKILL_VERSION}"
-    fi
+#     2026-12-01 迁出：这段检查的是「本机装了哪些客户端、装的是不是旧版」，
+#     属于维护者的运维动作，不该随包发到别人的机器上。
+#     判据：有 tools/check-copies.sh 才跑（仓库里有，安装包里没有）。
+if [ -f "$REPO_ROOT/tools/check-copies.sh" ]; then
+  if sh "$REPO_ROOT/tools/check-copies.sh"; then
+    :
+  else
+    FAIL=1
   fi
+else
+  pass "副本一致性：无 tools/check-copies.sh（安装包/技能副本环境），已跳过"
 fi
 
 # 3. 机制与硬约束锚点（M13 验证器铸造 + 元坑登记簿为融合版独有）

@@ -164,6 +164,46 @@ cp "$REPO_ROOT/tools/AI-INSTALL.md"      "$PKG/AI-安装说明.md" || fail "缺 
 cp "$REPO_ROOT/tools/global-rules-win.txt" "$PKG/rules-block.txt" || fail "缺 rules-block.txt"
 pass "AI 安装说明 + 规则块（放包根，丢给 AI 即用）"
 
+# 2026-12-01 二次修：说明书原来内置了**一张 Mac 客户端表**（7 个端），
+# 朋友的 Windows 机器上 AI 照着逐条查，报告里出现了「WorkBuddy 国际版 / Codex /
+# Claude Code / ZCode」这些他机器上根本不存在的东西。那是我的机器清单，不是他的。
+# 现在按平台注入：包里只列本平台的 3 个客户端（WorkBuddy ×2 + Qoder）。
+CLIENTS_SRC="$REPO_ROOT/tools/ai-clients-$MODE.md"
+[ -f "$CLIENTS_SRC" ] || fail "缺平台客户端表：$CLIENTS_SRC"
+if [ "$MODE" = "win" ]; then
+  HOME_HINT='Windows 上是 `%USERPROFILE%`（如 `C:\Users\你的名字`）'
+  MANUAL_RUN='双击包里的 `1-先运行我.bat`（Windows 版一键安装）'
+else
+  HOME_HINT='Mac 上是 `$HOME`（即 `/Users/你的用户名`），它是当前用户的家目录'
+  MANUAL_RUN='在包里运行 `sh install.sh`（Mac 版一键安装）'
+fi
+python3 - "$PKG/AI-安装说明.md" "$CLIENTS_SRC" "$HOME_HINT" "$MANUAL_RUN" <<'INJECT'
+import sys
+tpl, clients, home_hint, manual = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+body = open(tpl, encoding='utf-8').read()
+section = open(clients, encoding='utf-8').read().strip()
+reps = {'{{CLIENTS_SECTION}}': section, '{{HOME_HINT}}': home_hint, '{{MANUAL_RUN}}': manual}
+for k in reps:
+    if k not in body:
+        sys.exit(f'模板里没有 {k} 占位符')
+for k, v in reps.items():
+    body = body.replace(k, v)
+open(tpl, 'w', encoding='utf-8').write(body)
+INJECT
+# 注入后必须真的换掉了——没换就等于又把我的机器清单发给了别人
+grep -q '{{CLIENTS_SECTION}}\|{{HOME_HINT}}\|{{MANUAL_RUN}}' "$PKG/AI-安装说明.md" && fail "客户端表注入失败（占位符还在）"
+# 反向断言：本平台的说明书不许出现别的平台的端名/路径
+# 这几条是照着「朋友那台机器报出我一堆没装的端」那次事故写的——
+# 只要包里出现跨平台的东西，AI 就会照着查，然后把它们写进报告。
+if [ "$MODE" = "win" ]; then
+  grep -qE 'Library/Application Support|\.agnes|\.codex/skills|\.dsh/skills|ZCode|sh install\.sh' "$PKG/AI-安装说明.md" \
+    && fail "Windows 包里出现了 Mac 专属内容（客户端名或安装命令）"
+else
+  grep -qE '%USERPROFILE%|%APPDATA%|%LOCALAPPDATA%|\.bat' "$PKG/AI-安装说明.md" \
+    && fail "Mac 包里出现了 Windows 专属内容（路径变量或 .bat）"
+fi
+pass "AI 安装说明：已注入 ${MODE} 客户端表（3 端，无跨平台残留）"
+
 # ── 7. 清理与打包 ──
 find "$PKG" -name '.DS_Store' -delete
 find "$PKG" -name '*.log' -delete
@@ -206,15 +246,53 @@ esac
 # 它保留旧包里的条目、只追加新的。同一版本号重打多次，包只增不减
 # （实测：裁剪 node_modules 后重打，仍然是 29M/3723 文件，因为旧的还在里面）。
 # 修法：打包前先删旧包，确保每次都是全新构建。
+#
+# 2026-12-01 第二个坑：`zip` 命令行工具**不给中文文件名打 UTF-8 标志位**。
+# 后果：`unzip -l` 列出来是「踩�??�?家/」这种乱码；Windows 上解压更糟，
+# 会得到一层乱码目录名——用户朋友那边就是这么踩到的。
+# 修法：用 Python 的 zipfile，它会把非 ASCII 条目自动标上 UTF-8 位（flag 0x800）。
+# 代价是打包慢一点，换来的是任何解压器都能正确还原中文名。
 rm -f "$OUT"
-cd "$STAGE" && zip -qr "$OUT" "$PKG_NAME" || fail "打包失败"
+python3 - "$STAGE" "$PKG_NAME" "$OUT" <<'ZIP'
+import os, sys, zipfile
+stage, pkg_name, out = sys.argv[1], sys.argv[2], sys.argv[3]
+root = os.path.join(stage, pkg_name)
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort(); filenames.sort()
+        rel_dir = os.path.relpath(dirpath, stage)
+        z.write(dirpath, rel_dir)                       # 目录条目
+        for f in filenames:
+            z.write(os.path.join(dirpath, f), os.path.join(rel_dir, f))
+ZIP
+[ -f "$OUT" ] || fail "打包失败"
 SIZE=$(du -sh "$OUT" | awk '{print $1}')
-FILES=$(unzip -l "$OUT" | tail -1 | awk '{print $2}')
-pass "已生成 $(basename "$OUT")（${SIZE}，${FILES} 个文件）"
+FILES=$(python3 -c "import zipfile,sys;print(len(zipfile.ZipFile(sys.argv[1]).infolist()))" "$OUT")
+# UTF-8 标志位反向断言：每个中文条目都必须带 0x800，否则 Windows/Linux 解压会乱码
+NO_UTF8=$(python3 - "$OUT" <<'CHK'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+bad = [i.filename for i in z.infolist() if not i.filename.isascii() and not (i.flag_bits & 0x800)]
+print(len(bad))
+sys.exit(1 if bad else 0)
+CHK
+) || fail "有 ${NO_UTF8} 个中文条目没打 UTF-8 标志——Windows 上解压会乱码"
+pass "已生成 $(basename "$OUT")（${SIZE}，${FILES} 个文件，中文名 UTF-8 标志齐全）"
 
 # ── 8. 反向复验：解包后必须能跑 ──
+# 用 Python 解包（和上面打包对称）：能还原中文名，也顺便验证了「别人用支持
+# UTF-8 的工具解压时路径是对的」。再用系统 unzip 单独验一次中文名不丢。
 VSTAGE="$(mktemp -d)"
-unzip -q "$OUT" -d "$VSTAGE" || fail "解包复验失败"
+python3 - "$OUT" "$VSTAGE" <<'UNZIP'
+import sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(src) as z:
+    z.extractall(dst)
+UNZIP
+# 顺手排掉一个误判：macOS 自带的 unzip 是 Info-ZIP 6.00（2009 年），
+# 它不认 0x800 UTF-8 标志位，`unzip -l` 里中文一律显示成「踩�??�?家」。
+# 这是**解压器老**，不是包坏——Python/modern Windows/Linux 都能正确读出。
+# 所以断言用 Python 做（认标志位），不用系统 unzip 做。
 VBASE="$VSTAGE/$PKG_NAME"
 # 结构统一后，两种包技能都在 技能/pitfall-expert/ 下
 VSKILL="$VBASE/技能/pitfall-expert"

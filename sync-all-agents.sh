@@ -46,6 +46,17 @@ trap 'rm -rf "$STAGE"' EXIT
 cp -R "$SKILL_SRC" "$STAGE/$NAME" || fail "复制技能源失败"
 cp -R "$CARDS_SRC" "$STAGE/$NAME/cards" || fail "复制卡库失败"
 
+# dsh-plugin / hooks 随技能分发（2026-12-01 补，修 DSH 端 VERIFY-FAIL）
+# 背景：DSH 端副本里有 dsh-plugin 目录（install-all-agents-full.sh 装的，DSH 真需要它），
+# 组装内容里却没有。后果：rsync --delete 想删掉这份「多余」目录 → 删不掉 →
+# diff -rq 判「副本比源丰富」→ VERIFY-FAIL。不是副本坏，是分发内容缺了一块。
+# 空目录也会触发同样的假失败（rsync 删不掉），所以判据用「存在即复制」。
+for d in dsh-plugin hooks; do
+  [ -d "$REPO_ROOT/$d" ] && { cp -R "$REPO_ROOT/$d" "$STAGE/$NAME/$d" || fail "复制 $d 失败"; }
+done
+# 复制完立刻删掉空目录：staging 里留空 dir 会让 diff 认为源「更丰富」，同样报假失败
+find "$STAGE/$NAME/dsh-plugin" "$STAGE/$NAME/hooks" -type d -empty -delete 2>/dev/null || true
+
 # 精简引擎随机分发（2026-11-22 补）：只装 CLI 链路需要的 engine/src + js-yaml。
 # 动机：WorkBuddy 等"只装技能"的应用此前没有引擎，模型只能靠 find 全盘找，
 # 实测找到了 /Users/m1/Downloads/pitfall 这个 10-20 的旧副本（120 卡），跑出过旧版报告。

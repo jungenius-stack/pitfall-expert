@@ -53,13 +53,27 @@ test('副本门：豆包.user_skills同源可通过，已装目录缺SKILL须报
   assert.ok(p.stdout.includes(`副本缺失：${dir}/SKILL.md`));
 }));
 
-test('副本门：selfcheck和同步器的八端路径集一致（不执行同步器）', () => {
+test('副本门：检查脚本的端路径集与同步器同源（不执行同步器）', () => {
+  // 2026-12-01：这份「本机装了哪些端」的逻辑已从 selfcheck.sh 迁到 tools/check-copies.sh
+  // —— selfcheck.sh 随 npm 包发出去，带着我们自己机器上才有的端名对用户毫无意义。
   const sync = fs.readFileSync(path.join(ROOT, 'sync-all-agents.sh'), 'utf8');
-  const selfcheck = fs.readFileSync(SCRIPT, 'utf8');
+  const checker = fs.readFileSync(path.join(ROOT, 'tools/check-copies.sh'), 'utf8');
   const block = sync.match(/TARGET_SKILL_DIRS="([^\"]+)"/)[1];
   const expected = block.split('\n').map(p => `${p}/pitfall-expert`).sort();
-  const loop = selfcheck.match(/for cdir in ([^\n]+); do/)[1];
+  const loop = checker.match(/for cdir in ([^\n]+); do/)[1];
   const actual = [...loop.matchAll(/"([^\"]+)"/g)].map(m => m[1]).sort();
   assert.equal(expected.length, 8);
   assert.deepEqual(actual, expected);
+});
+
+test('副本门：本机端清单不得回到随包发出去的 selfcheck.sh', () => {
+  // 判据是「硬编码端路径」，不是「提到端名」——
+  // 注释里说「Agnes/豆包这类严格解析器会拒技能」是正当内容，不该误伤。
+  const selfcheck = fs.readFileSync(SCRIPT, 'utf8');
+  for (const p of ['.workbuddy-ai/skills', '.agnes/skills', 'Doubao/Profile', '.codex/skills', '.dsh/skills']) {
+    assert.equal(selfcheck.includes(p), false,
+      `selfcheck.sh 里不该出现本机端路径 ${p}——该逻辑已迁到 tools/check-copies.sh`);
+  }
+  assert.equal(fs.existsSync(path.join(ROOT, 'skills/pitfall-expert/tools')), false,
+    '技能目录下不该有 tools/（npm 包不允许带运维脚本）');
 });

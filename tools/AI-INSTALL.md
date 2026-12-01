@@ -11,19 +11,16 @@
 
 ## 第 0 步：摸清环境（不许跳过）
 
-1. **确认当前是哪个实例在跑**。WorkBuddy 有两个可能的家目录：
-   - `~/.workbuddy`（中国版）
-   - `~/.workbuddy-ai`（国际版）
+1. 确认家目录：{{HOME_HINT}}。下面的路径里 `~` 都指它。
 
-   **两个都可能同时存在。** 用「本会话能加载到哪些技能」来判断哪个是真的在跑，
-   或者看哪个目录的 `app/app-config.json` 修改时间更新。
-   **两个都存在就两个都装** —— 用户可能两边都用。
+2. 确认你有能力：读压缩包内文件、写文件、改 JSON。
+   **有就继续；没有就直说「我没有文件操作权限，请手动解压后把「技能/pitfall-expert」
+   整个文件夹拖进 WorkBuddy 的技能目录」，然后停下。**
 
-2. 算一下 `~` = 什么。Windows 上是 `%USERPROFILE%`，Mac 上是 `$HOME`。
-
-3. 确认你有能力：读压缩包内文件、写文件、改 JSON。
-   **有就继续；没有就直说「我没有文件操作权限，请手动解压后把 pitfall-expert
-   文件夹放进 ~/.workbuddy/skills/」，然后停下。**
+3. **确认这台机器上有哪些客户端**——以目录实际存在为准，不要凭想象列。
+   WorkBuddy 可能有两个家目录（中国版 `~/.workbuddy`、国际版 `~/.workbuddy-ai`），
+   两个都可能同时存在；用「本会话能加载到哪些技能」或 `app/app-config.json`
+   的修改时间判断哪个真的在跑。两个都在就两个都装。
 
 ---
 
@@ -61,22 +58,7 @@ with zipfile.ZipFile(src) as z:
 
 ## 第 2 步：找客户端目录（这一步别猜，去查）
 
-按下面的表逐个检查**目录是否存在**。存在才装，不存在就跳过并记下来。
-
-| 客户端 | 技能目录 | 全局规则写在哪 |
-|---|---|---|
-| **WorkBuddy 中国版** | `~/.workbuddy/skills/` | `~/.workbuddy/app/app-config.json` → `personalization.customPrompt` |
-| **WorkBuddy 国际版** | `~/.workbuddy-ai/skills/` | `~/.workbuddy-ai/app/app-config.json` → 同上 |
-| **Qoder** | `~/.qoder/skills/` | `~/.qoder/memory/`（新建 `pitfall-rules.md` + 在 `MEMORY.md` 加一行索引） |
-| **DeepSeek Harness** | `~/.dsh/skills/` | `~/.dsh/profiles/desktop/agent-instructions.md` |
-| **Codex** | `~/.codex/skills/` | `~/.codex/AGENTS.md` |
-| **Claude Code** | `~/.claude/skills/` | —（无全局规则文件，只装技能） |
-| **ZCode / .agents 共享** | `~/.agents/skills/` | — |
-
-**如果某个客户端用户说在用，但表里的目录不存在**：
-去它附近找。例如 Qoder 可能在 `~/Library/Application Support/...`（Mac）
-或 `%APPDATA%\...`（Windows）。找到就记下真实路径，找不到就报告「这个客户端的
-技能目录没找到，请打开它的技能页面截图给我」。
+{{CLIENTS_SECTION}}
 
 ---
 
@@ -119,14 +101,14 @@ Qoder 的记忆是「索引 + 分文件」结构，不是单个 AGENTS.md：
    - [踩坑规则](pitfall-rules.md) — 决策类请求先出「踩坑清单」：隐含假设 / 逐条标态 / 分两档
    ```
 
-### DSH
+### DSH（仅当这台机器上确实有 `~/.dsh`）
 
 写 `~/.dsh/profiles/desktop/agent-instructions.md`（追加规则块，幂等）。
 
-**这个路径我没在 Windows 上验证过。** 如果 DSH 确实装了但这个文件写完后
-用户在 DSH 里发「先踩坑」没反应，就说明路径不对——报告里要写清楚这一点。
+**这个路径没有跨平台验证过。** 如果 DSH 确实装了、但这个文件写完后
+用户在 DSH 里发「先踩坑」没反应，说明路径不对——报告里要写清楚这一点。
 
-### Codex
+### Codex（仅当这台机器上确实有 `~/.codex`）
 
 写 `~/.codex/AGENTS.md`（追加规则块，幂等）。
 
@@ -134,17 +116,21 @@ Qoder 的记忆是「索引 + 分文件」结构，不是单个 AGENTS.md：
 
 ## 第 5 步：给报告（照这个格式，别自由发挥）
 
+**只列第 2 步真去查过、并且这台机器上确实存在的客户端。**
+用户没装的东西不要写进表里——那不是信息，是噪音。
+
 ```
 | 客户端 | 技能 | 全局规则 | 路径 / 备注 |
 |---|---|---|---|
 | WorkBuddy 中国版 | ✅ 已装 | ✅ 已写 | ~/.workbuddy |
 | WorkBuddy 国际版 | ⏭ 没装 | — | 目录不存在 |
-| Qoder | ✅ 已装 | ✅ 已写 | ~/.qoder |
-| DSH | ✅ 已装 | ⚠️ 已写但未验证路径 | ~/.dsh/profiles/desktop/agent-instructions.md |
 
 没做成的事：
 - xxx（原因：xxx）
 ```
+
+如果三个客户端全都没装（说明用户可能还没启动过它们），就写一行字：
+「这台机器上没找到 WorkBuddy / Qoder 的技能目录，请先打开其中一个再让我装。」
 
 **然后告诉用户怎么验证（30 秒）：**
 
@@ -168,9 +154,6 @@ Qoder 的记忆是「索引 + 分文件」结构，不是单个 AGENTS.md：
 
 ## 备选：如果 AI 没有文件权限
 
-包内还有平台脚本，让用户手动跑：
+包内还有一键脚本，让用户手动跑：{{MANUAL_RUN}}
 
-- **Mac**：`sh install.sh`
-- **Windows**：双击 `install.ps1`（或右键 → 使用 PowerShell 运行）
-
-但这两种方式**不会像你一样发现环境问题**，所以能用第 1–5 步就别用备选。
+但这种方式**不会像你一样发现环境问题**，所以能用第 1–5 步就别用备选。

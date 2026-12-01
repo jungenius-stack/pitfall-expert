@@ -19,6 +19,23 @@ function report(lang) {
   return buildReport(r);
 }
 
+/**
+ * 抹掉每次运行都会变的两处（票据 hex 与时间戳），只留结构。
+ *
+ * 为什么必须有这一步：票据哈希里掺了 `crypto.randomBytes(16)`（scanner.js 有意为之，
+ * 防止同任务同毫秒撞号），时间戳也每次不同。所以「两次扫描的输出逐字节相等」
+ * 这条断言在账本开启时永远不可能成立——2026-12-01 之前它一直靠 CI 恰好关账本
+ * 才显得通过，本地一跑就红。那是个假绿/假红的门，不是真回归保护。
+ *
+ * 现在改成：只归一化这两处易变值，其余内容仍要求完全一致。
+ */
+function normalize(s) {
+  return s
+    .replace(/(运行票据：`)[0-9a-f]{12}/g, '$1<TICKET>')
+    .replace(/(运行票据：`<TICKET>`（)[^｜]*/g, '$1<TIME>')
+    .replace(/--feedback-(ok|no) [0-9a-f]{12}/g, '--feedback-$1 <TICKET>');
+}
+
 test('lang 缺省（zh）：不出现英文对照段，与历史输出一致', () => {
   const out = report();
   assert.ok(out.includes('踩坑报告'), '应含中文标题');
@@ -26,7 +43,7 @@ test('lang 缺省（zh）：不出现英文对照段，与历史输出一致', (
 });
 
 test('lang=zh：显式指定等同缺省', () => {
-  assert.strictEqual(report('zh'), report());
+  assert.strictEqual(normalize(report('zh')), normalize(report()));
 });
 
 test('lang=en：前置英文对照段，说明三区与字段含义', () => {
@@ -48,7 +65,7 @@ test('lang=en：不改变正文结论（卡 ID 与三区仍在）', () => {
   assert.ok(en.includes('已查证'), 'en 模式仍输出三区结论');
   // 去掉英文附加段与标题后缀后，两者应逐字节一致（内容零变化）。
   // 注意：英文段前后各有一个空行，需一并折叠，否则会留下连续空行导致假失败。
-  const stripEn = (s) => s
+  const stripEn = (s) => normalize(s)
     .split('\n')
     .filter((l) => !l.startsWith('> **Read this in English**'))
     .join('\n')
