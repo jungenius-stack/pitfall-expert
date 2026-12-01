@@ -1,6 +1,6 @@
 {
   "name": "pitfall-expert-engine",
-  "version": "0.2.24",
+  "version": "0.2.25",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",

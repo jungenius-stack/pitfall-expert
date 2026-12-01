@@ -532,7 +532,11 @@ test('反馈：票据格式不对 / 账本关闭时拒收，并说清原因', ()
 test('缺信息：任务描述太糊时，报告开头明说判断不了什么', () => {
   const out = buildReport(scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
   const block = out.split('## ⚠️')[0];
-  assert.ok(block.includes('这份报告判断不了'), '须明说判断不了');
+  // 2026-12-01 改版：硬编码「两件事」换成实际条数，语气从「判断不了」改成「还差 N 样」，
+  // 并给出「不补也能看」的选项（实测用户点市场示例第一条就看到「判断不了」，太劝退）。
+  assert.ok(block.includes('还差'), '须明说还差什么');
+  assert.ok(block.includes('补上能判断得更准'), '须说明补上的收益');
+  assert.ok(block.includes('不补也能往下看'), '须给「就这么继续」的选项，不能只劝退');
   assert.ok(block.includes('原始命令'), '须点名缺原始命令');
   assert.ok(block.includes('补上再扫一次') || block.includes('贴给我'), '须给出补救动作');
 });
@@ -540,7 +544,7 @@ test('缺信息：任务描述太糊时，报告开头明说判断不了什么',
 test('缺信息：任务描述完整时不出现这些提示', () => {
   const out = buildReport(scan('DELETE FROM users WHERE id=1; 在生产库执行', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
   const block = out.split('## ⚠️')[0];
-  assert.equal(block.includes('判断不了'), false, '信息完整时不该再要信息');
+  assert.equal(block.includes('还差'), false, '信息完整时不该再要信息');
 });
 
 test('缺信息：三种缺法分别点名，不笼统说「信息不足」', () => {

@@ -5,7 +5,7 @@ display_name_en: Pitfall Expert
 description_zh: '先见坑，再动手。你的 AI 说做完了，真的做完了吗——以前只能赌，现在不用。128 张带出处的坑卡，覆盖代码、数学、决策、安全、科研、创作、战略七个领域，一次扫清。每张卡，一条规避动作，一个可执行验证器。查过的，附证据与出处。没查的，附五分钟内能做的检查动作。看不到的，直说。结尾一份阻断清单，做完再开工。全部本地运行，不联网、不收集、不追踪。踩坑专家——完成，等于披露完整。'
 description_en: 'See the pitfall before you step in. Your agent says done — is it? You used to guess. Now you no longer have to. 128 evidence-backed cards across seven domains (code, math, decisions, agent security, science, writing, strategy), scanned in one pass. Every card — one avoidance move, one runnable verifier. Verified comes with receipts. Unverified comes with a 5-minute check. Blind spots are declared, not hidden. A blocking checklist to finish before work begins. Fully local — no network, no collection, no tracking. Pitfall Expert. Done means fully disclosed.'
 category: 开发工具
-version: 0.8.29
+version: 0.8.30
 author: JunGenius
 description: >-
   踩坑专家 / Pitfall Expert — 在动手前系统性扫一遍已知的坑。
@@ -14,7 +14,7 @@ description: >-
   (2) 任务涉及不可逆或高代价动作：付款/订阅/删除数据/发布上线/公开外发/数据迁移/改生产配置/连生产库/deploy/publish/migrate/rm -rf/drop table；
   (3) 用户要为将来执行的事做计划：做计划/写方案/拆任务/排期/里程碑/验收标准/开工前/动手前/怕返工；
   (4) 用户要修改本技能自身：加卡/改卡/删卡/改规则/改 SKILL.md——此时必须先输出草案等确认，
-      禁止直接写文件（见 L5 回写层第一步）。
+      禁止直接写文件（先说改什么、等用户明确同意，才动手）。
   排除条件（满足任一，绝不激活，正常回答，不出任何报告）：
   - 闲聊与主观看法：今天星期几/你好/你觉得呢/随便聊聊；
   - 单点事实查询：这是什么意思/查一下定义/翻译这段/这个参数叫什么；
@@ -22,12 +22,12 @@ description: >-
   - 解释概念、排查报错、讲原理；
   - 用户明说不用查坑、直接做；
   - 最坏结果只是浪费几分钟，而不是丢数据或丢钱。
-  激活时输出三区报告（扫描确认 / 待你去查 / 盲区）并绑定可执行验证器。
+  激活时输出三块内容——这次查了什么、需要你查什么、这次看不到什么——每条都配一个五分钟内能做的检查动作。
   该排除就排除——每条问答都触发的技能，比没有技能更糟。
   完成等于披露完整，而非结果完美。
 user-invocable: true
 metadata:
-  version: 0.8.29
+  version: 0.8.30
   updated: "2026-11-11"
 ---
 
