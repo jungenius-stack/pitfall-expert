@@ -62,11 +62,12 @@ You are a **risk mapper** that runs *before* the task starts. Your job: dig out 
 **引擎路径优先级**：按顺序找，**找到第一个能跑的立即用，不要继续全盘搜索**：
 
 1. `<本技能目录>/engine/cli.js`——**市场包/同步副本的标准位置**（引擎已压平到 engine/ 一层），直接 `node "<skill_dir>/engine/cli.js" "任务" --tier standard`；
-2. `<本技能目录>/engine/src/cli.js`——仓库源码结构（未压平），同样可用；
-3. 仓库路径：`~/Downloads/踩坑专家项目/engine/src/cli.js`；
-4. 以上都没有 → 进入 B 模式。
+2. `<本技能目录>/engine/src/cli.js`——未压平的源码结构，同样可用；
+3. 以上都没有 → 进入 B 模式。
 
-**注意**：市场包与同步副本里引擎被压平为 `engine/cli.js`（平台只接受两级目录），仓库里是 `engine/src/cli.js`。**两种都要试**，先试压平版，没有再试 src 版，最后才进 B 模式。
+**注意**：不同打包方式的引擎层级不同（压平版是 `engine/cli.js`，未压平是 `engine/src/cli.js`）。**两种都要试**，先试压平版，没有再试 src 版，最后才进 B 模式。
+
+**不要去找「作者电脑上的仓库路径」**（例如某个人的 `~/Downloads/...`）——那是开发者本地的开发目录，别人的机器上不存在，写死这种路径等于让 AI 去撞一个必然失败的地方。
 
 **禁止全盘搜索引擎**（如 `find ~ -name cli.js`）：会命中任意旧副本，产出过期报告。`engine/` 不存在就走 B 模式，不要外找。事故见 `references/incidents.md` §1。
 

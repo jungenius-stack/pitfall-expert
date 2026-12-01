@@ -206,7 +206,10 @@ say "✓ 技能源与卡库在位"
 # 于是把「能跑」误判成「依赖不全」（2026-12-02 自己踩的）。
 ENGINE_HINT="技能已装好（模型读卡模式）；引擎需 Node.js + js-yaml"
 if [ "${NODE_OK}" = "yes" ]; then
-  if _PROBE=$(node "${SKILL_SRC}/engine/src/cli.js" "把线上数据库迁移到新版本" --tier quick 2>&1) && \
+  # PITFALL_LEDGER=off：这是安装程序的自检，不是用户真在用。
+  # 2026-12-02 实测：不关账本的话，安装失败退出时也会在 ~/.pitfall-expert/ 下留一条
+  # hits.jsonl 记录——用户什么都没装成，却先在出勤账本里多了一条「用过」。
+  if _PROBE=$(PITFALL_LEDGER=off node "${SKILL_SRC}/engine/src/cli.js" "把线上数据库迁移到新版本" --tier quick 2>&1) && \
      printf '%s' "${_PROBE}" | grep -q "踩坑报告"; then
     ENGINE_HINT="引擎就绪（包内已带依赖，实测能出报告），可直接扫描"
   elif [ -d "${SKILL_SRC}/engine/node_modules/js-yaml" ]; then

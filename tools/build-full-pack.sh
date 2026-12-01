@@ -134,7 +134,11 @@ case "$MODE" in
     # 安装脚本依赖的两个文件：写 WorkBuddy 常驻指令的脚本 + 规则块正文
     cp "$REPO_ROOT/tools/write-wb-prompt.mjs"  "$PKG/write-wb-prompt.mjs" || fail "缺 write-wb-prompt.mjs"
     cp "$REPO_ROOT/tools/global-rules-win.txt" "$PKG/global-rules.txt"    || fail "缺 global-rules.txt"
-    pass "Mac 一键包（install.sh + write-wb-prompt.mjs + global-rules.txt）"
+    # 给人看的说明（2026-12-02 补）：原来 Mac 包只有给 AI 看的 AI-安装说明，
+    # 爸爸想自己先弄明白包里是什么，翻开看到的第一句是「你的任务是把它装进…」——
+    # 那是给 AI 的口气。补一份人话版。
+    cp "$REPO_ROOT/tools/install-mac.txt" "$PKG/说明.txt" || fail "缺 Mac 说明文件"
+    pass "Mac 一键包（install.sh + write-wb-prompt.mjs + global-rules.txt + 说明.txt）"
     ;;
   win)
     # Windows 包结构（2026-12-01 定）：
