@@ -191,6 +191,28 @@ if [ -n "${CARD_COUNT:-}" ]; then
   [ $README_COUNT_BAD -eq 0 ] && pass "卡数一致：README*/package.json/引擎/电池/入门版/市场文案(SKILL+manifest) 写死数字全部 = ${CARD_COUNT}"
 fi
 
+# 5c. 已删功能不得残留宣传（2026-12-01 补）
+#     背景：v0.8.19 删掉了「假设倾倒 / 预验尸 / 用户约束画像」三个机制，
+#     但 README 中英双版一直宣称这三个功能还在，直到 12-01 人工扫才发现。
+#     卡数门只盯数字，盯不到「宣传已经不存在的功能」。这道门补这个缺口。
+#     只查对外文档（README / RELEASING / 门面描述），不查 CHANGELOG 与 SKILL 的历史记录。
+if [ -f "$REPO_ROOT/README.md" ]; then
+  REMOVED_CLAIM=0
+  for f in "$REPO_ROOT/README.md" "$REPO_ROOT/README.zh-CN.md" "$REPO_ROOT/RELEASING.md"; do
+    [ -f "$f" ] || continue
+    if grep -q "assumption dumping\|user-constraint profiling\|假设倾倒\|预验尸\|用户约束画像" "$f" 2>/dev/null; then
+      fail "已删功能仍被宣传：$(basename "$f") 出现「假设倾倒/预验尸/用户约束画像」（v0.8.19 已删）"
+      REMOVED_CLAIM=1
+    fi
+    # three-zone / 三区：报告结构已改为「前置检查 + 三块交代」
+    if grep -q "three-zone\|三区诚实报告" "$f" 2>/dev/null; then
+      fail "旧报告结构仍被宣传：$(basename "$f") 出现「三区」（现为前置检查+三块交代）"
+      REMOVED_CLAIM=1
+    fi
+  done
+  [ $REMOVED_CLAIM -eq 0 ] && pass "对外文档无已删功能宣传（假设倾倒/预验尸/画像/三区）"
+fi
+
 # 6. 冒烟扫描（英文任务 + 中文任务各一次，验证双语 triggers）+ 三区齐备断言
 if [ -f "$ENGINE_DIR/src/cli.js" ] && command -v "$NODE_BIN" >/dev/null 2>&1; then
   OUT=$("$NODE_BIN" "$ENGINE_DIR/src/cli.js" "帮我把 users.csv 按省份汇总人数，注意空值和重复行" --tier standard 2>&1)

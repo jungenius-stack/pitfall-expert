@@ -31,7 +31,7 @@ npx --yes github:jungenius-stack/pitfall-expert "重构支付模块" --tier quic
 4. npmjs.com → 头像 → **Staged Packages** → 等 Validating 自动审查完（几分钟）→ **Approve**（2FA）
 5. 验证：`npm view pitfall-expert version` + 干净目录 `npm install pitfall-expert` 真机跑一次
 
-**2026-11-22 实测记录（v0.8.6，可作为下次的对照基线）**：staging id 形如 `28935e4e-...`；Approve 后 registry 的 `dist-tags.latest` 立即变更；干净目录安装后 `loadCards` 应返回 124 张 0 错误，且报告文案是"这次查了没有"这一版（若出现"仅词面召回"说明装到了旧包）。
+**2026-11-22 实测记录（v0.8.6，可作为下次的对照基线）**：staging id 形如 `28935e4e-...`；Approve 后 registry 的 `dist-tags.latest` 立即变更；干净目录安装后 `loadCards` 应返回 128 张 0 错误，且报告文案是"这次查了没有"这一版（若出现"仅词面召回"说明装到了旧包）。
 
 **踩过的坑**：
 

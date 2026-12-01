@@ -1,15 +1,16 @@
 #!/bin/sh
-# pitfall-expert 爸爸专用安装包（v11 重建版，2026-11-28）
-# 目标机：远程 Mac，非技术老人，微信/AirDrop 传输
+# pitfall-expert 一键安装包（v11 重建版，2026-11-28；2026-12-01 措辞中性化）
+# 目标机：远程 Mac（iMac M1 Pro 实测），通过微信/AirDrop 传输
 # 四端：WorkBuddy 中国版 / 豆包 / Codex / DSH
 #
 # 历史坑位（来自 docs/踩坑报告-爸爸安装包install.sh-T2-2026-11-02.md，本版逐项落实）：
 #   坑1 Gatekeeper 拦双击        → 首选终端拖文件法；双击为备选 + Sequoia 路径 + 「仅此一次」提示
+#    （2026-12-01 注：这是 macOS 的系统行为，与使用者技术水平无关——终端法对所有人都更稳）
 #   坑2 全局块写入≠加载          → 装完必做「1 分钟验证」，结果回传
 #   坑4 豆包删不掉（自动恢复）    → --uninstall --quit-doubao；安装时主动清 v1 旧落点 .skills
 #   CODE-016 全角截断            → 全脚本变量一律 ${VAR} 定界
 #   v1→v6 升级残留               → 主动清 v1 豆包旧落点，防止列表出现两个同名技能
-#   SEC-011 习惯化               → 「仍要打开」全文只出现一次，且附防盲批提示
+#   SEC-011 习惯化               → 「仍要打开」全文只出现一次，且附提示：别对所有弹窗形成盲批习惯
 #
 # 用法：
 #   终端拖文件法（首选）：打开终端 → 输入 sh 加空格 → 把本文件拖进窗口 → 回车
@@ -18,25 +19,33 @@
 #   卸载并退出豆包：sh install-dad.sh --uninstall --quit-doubao
 set -u
 
+# 工具函数必须先定义：2026-12-01 实测踩到 —— fail 在第 32 行被调用，
+# 但函数定义在第 37 行，导致「命令找不到」直接崩。
+fail() { printf '\n[失败] %s\n\n' "$*" >&2; exit 1; }
+say()  { printf '%s\n' "$*"; }
+step() { printf '\n== %s ==\n' "$*"; }
+
 # ---------- 基本路径（全部 ${VAR} 定界，防 CODE-016） ----------
 SCRIPT_PATH="${0:-}"
 PKG_ROOT="$(cd "$(dirname "${SCRIPT_PATH}")" && pwd)"
-# 发包结构：install-dad.sh 与 skills/ 同级；仓库开发时 tools/ 下运行则自动上跳一级
-if [ -f "${PKG_ROOT}/skills/pitfall-expert/SKILL.md" ]; then
+# 技能源查找（三种包结构，2026-12-01 补齐）：
+#   ① 满血包：install.sh 与 SKILL.md 同级（技能文件就在包根）
+#   ② 其它打包：<根>/skills/pitfall-expert/
+#   ③ 仓库开发：tools/ 下运行，上跳一级到 skills/pitfall-expert/
+if [ -f "${PKG_ROOT}/SKILL.md" ]; then
+  SKILL_SRC="${PKG_ROOT}"
+elif [ -f "${PKG_ROOT}/skills/pitfall-expert/SKILL.md" ]; then
   SKILL_SRC="${PKG_ROOT}/skills/pitfall-expert"
 elif [ -f "${PKG_ROOT}/../skills/pitfall-expert/SKILL.md" ]; then
   PKG_ROOT="$(cd "${PKG_ROOT}/.." && pwd)"
   SKILL_SRC="${PKG_ROOT}/skills/pitfall-expert"
 else
-  fail "找不到 skills/pitfall-expert/SKILL.md——请保持安装包原始目录结构"
+  fail "找不到 SKILL.md——请保持安装包原始目录结构（install.sh 要与技能文件同目录）"
 fi
 LIFE_SRC=""   # v11 不含生活版（当前仓库无此技能；如后续恢复，把目录填回这里）
 NAME="pitfall-expert"
 HOME_DIR="${HOME}"
 
-fail() { printf '\n[失败] %s\n\n' "$*" >&2; exit 1; }
-say()  { printf '%s\n' "$*"; }
-step() { printf '\n== %s ==\n' "$*"; }
 
 # ---------- 全局规则块（与 ZCode v3 同源，四端共用） ----------
 GLOBAL_BLOCK_START='<!-- pitfall-global:start -->'
@@ -179,7 +188,9 @@ fi
 # ---------- 安装 ----------
 step "安装技能文件（五处落点）"
 
-AGENTS_PARENTS="${HOME_DIR}/.agents ${HOME_DIR}/.claude ${HOME_DIR}/.codex ${HOME_DIR}/.workbuddy ${HOME_DIR}/.dsh"
+# 2026-12-01 补 Qoder：用户要求三端（WorkBuddy/Qoder/DSH）都要。
+# 原来漏了 ~/.qoder/skills —— 本机实测那里装着一个 0.8.3 旧版，证明 Qoder 读这个路径。
+AGENTS_PARENTS="${HOME_DIR}/.agents ${HOME_DIR}/.claude ${HOME_DIR}/.codex ${HOME_DIR}/.workbuddy ${HOME_DIR}/.dsh ${HOME_DIR}/.qoder"
 DOUBAO_WS="${HOME_DIR}/Library/Application Support/Doubao/Profile 1/.doubao/agent_mode/workspace"
 DOUBAO_NEW="${DOUBAO_WS}/.user_skills"
 DOUBAO_OLD_V1="${DOUBAO_WS}/.skills"
@@ -240,14 +251,24 @@ backup_file "${CODEX_AGENTS}"
 append_block "${CODEX_AGENTS}"
 say "✓ Codex：${CODEX_AGENTS}"
 
-# WorkBuddy：SOUL.md（重要回复前读取）
-WB_SOUL="${HOME_DIR}/.workbuddy/SOUL.md"
-if [ -d "${HOME_DIR}/.workbuddy" ]; then
-  backup_file "${WB_SOUL}"
-  append_block "${WB_SOUL}"
-  say "✓ WorkBuddy：${WB_SOUL}"
+# WorkBuddy：app-config.json 的 personalization.customPrompt
+#
+# 2026-12-01 实测定位：这才是「设置 → 给 WorkBuddy 的指令」真正落盘的字段，
+# 每次对话和任务都默认生效。之前写 SOUL.md 是错的 —— 它的 read_when
+# 是「Before important replies」，只在重要回复前读，不是每次。
+# 改 JSON 的逻辑放在独立脚本里（tools/write-wb-prompt.mjs），已实测过幂等与原文保留。
+WB_CFG="${HOME_DIR}/.workbuddy/app/app-config.json"
+if [ -d "${HOME_DIR}/.workbuddy" ] && [ -f "${WB_CFG}" ]; then
+  backup_file "${WB_CFG}"
+  if node "${PKG_ROOT}/write-wb-prompt.mjs" "${WB_CFG}" "${PKG_ROOT}/global-rules.txt" 2>&1 | sed 's/^/    /'; then
+    say "✓ WorkBuddy：${WB_CFG}（常驻指令已写入，每次对话生效）"
+  else
+    fail "写 WorkBuddy 常驻指令失败"
+  fi
+elif [ -d "${HOME_DIR}/.workbuddy" ]; then
+  say "（WorkBuddy 已装但 app-config.json 不存在——先启动一次 WorkBuddy 再跑本脚本）"
 else
-  say "（跳过 WorkBuddy 全局块：${HOME_DIR}/.workbuddy 不存在）"
+  say "（跳过 WorkBuddy：${HOME_DIR}/.workbuddy 不存在）"
 fi
 
 # DSH：agent-instructions.md

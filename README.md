@@ -68,7 +68,7 @@ git clone https://github.com/jungenius-stack/pitfall-expert.git && cd pitfall-ex
 
 Your agent said **"done"** — and the migration isn't. It agreed with the doomed plan, called single-run luck "reliable", and you found out when the bill arrived.
 
-**pitfall-expert** scans the task **before work starts**: it matches the task against a seven-domain library of 128 pitfall cards in `cards/` — each distilled from real incidents and peer-reviewed research — binds every blocking pit to an **executable verifier** (pre-declared decision table + executed-result write-back), and outputs a **three-zone honest report**: ✅ verified (evidence chains, quotable sources) / ❓ unverified (5-minute follow-up actions) / 🚫 declared blind spots. Card bodies are written in Chinese; pass `--lang=en` (or `lang: "en"` over MCP) to prepend an English field glossary that maps every report section and field label.
+**pitfall-expert** scans the task **before work starts**: it matches the task against a seven-domain library of 128 pitfall cards in `cards/` — each distilled from real incidents and peer-reviewed research — binds every blocking pit to an **executable verifier** (pre-declared decision table + executed-result write-back), and outputs a **structured honest report**: the blocking checklist comes first, then three blocks — ✅ what this scan actually confirmed / ❓ what you still need to check (each with a 5-minute follow-up action) / 🚫 what this scan could not see. Card bodies are written in Chinese; pass `--lang=en` (or `lang: "en"` over MCP) to prepend an English field glossary that maps every report section and field label.
 
 The failure modes come with receipts, because they've been measured: agents declare solvable tasks impossible (54.9% of WebArena failures), claim completion while the environment is unchanged (MAST), pass weak test suites (7.8% of "passing" SWE-bench patches are wrong), mistake single-run luck for reliability (pass^8 < 25%), and side with a wrong user over half the time (*Science*, 2026: 51%). Those exact findings are seed cards in this library — card counts live in `cards/`; trust the directory over any number in prose.
 
@@ -122,7 +122,7 @@ Works with any harness that reads `~/.agents/skills/` (ZCode, DeepSeek Harness),
 Pitfall-check this before you start: I'm about to migrate our pricing data pipeline
 ```
 
-You get a three-zone report like the mini-sample at the bottom of [`skills/pitfall-expert/SKILL.md`](skills/pitfall-expert/SKILL.md).
+You get a structured report like the mini-sample at the bottom of [`skills/pitfall-expert/SKILL.md`](skills/pitfall-expert/SKILL.md).
 
 ### Use the terminal
 
@@ -138,7 +138,7 @@ Skills auto-activate only 20–50% of the time (community measurements). The gat
 
 ### Zero-install tryout
 
-No harness? Paste the lite prompt from [`docs/入门版-贴即用.md`](docs/入门版-贴即用.md) into any chat model — it keeps the four survival mechanisms (tier gate, specificity filter, three-zone disclosure, blocking checklist); card matching and verifiers are full-version features.
+No harness? Paste the lite prompt from [`docs/入门版-贴即用.md`](docs/入门版-贴即用.md) into any chat model — it keeps the four survival mechanisms (tier gate, specificity filter, structured disclosure, blocking checklist); card matching and verifiers are full-version features.
 
 ### At delivery time
 
@@ -146,11 +146,11 @@ Don't take "done" for an answer — paste the delivery-check prompt from [`docs/
 
 ## How it works
 
-Your agent (or the CLI) scans the task against `cards/<domain>.yaml` — every card matched with evidence, every blocking pit bound to a runnable verifier. The skill persona (L0–L5 pipeline, 13 mechanisms) runs the parts engines can't: assumption dumping, pre-mortem, user-constraint profiling. Then the report passes a six-item DoD machine check (`dod_check.py`). Skill = the instructions, engine = the muscle, hooks = the seatbelt.
+Your agent (or the CLI) scans the task against `cards/<domain>.yaml` — every card matched with evidence, every blocking pit bound to a runnable verifier. The skill persona (L0–L5 pipeline, 13 mechanisms) runs the parts engines can't: the two-question filter, asymmetry judgment, write-back proposals. Then the report passes a five-item DoD machine check (`dod_check.py`). Skill = the instructions, engine = the muscle, hooks = the seatbelt.
 
 ## Card library: two layers (public core + personal-case templates)
 
-The 128 cards split by the `origin` field: **public layer** (108 cards, unmarked) — empirical/case/consensus-anchored universal pitfalls, shipped with the skill; **personal-case layer** (13 cards, `origin: personal-case`) — distilled from one real user's own missteps (a chain of research/procurement blunders, design-system battles, bugs hit while building this very project). The pitfall is universal; the origin is personal. They double as living templates for new users: follow the same recipe (real incident → generalize → independent evidence anchor), write your own mishaps as cards, swap them in — and the library becomes yours.
+The 128 cards split by the `origin` field: **public layer** (115 cards, unmarked) — empirical/case/consensus-anchored universal pitfalls, shipped with the skill; **personal-case layer** (13 cards, `origin: personal-case`) — distilled from one real user's own missteps (a chain of research/procurement blunders, design-system battles, bugs hit while building this very project). The pitfall is universal; the origin is personal. They double as living templates for new users: follow the same recipe (real incident → generalize → independent evidence anchor), write your own mishaps as cards, swap them in — and the library becomes yours.
 
 ## What it can catch
 

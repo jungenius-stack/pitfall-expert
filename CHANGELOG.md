@@ -1,5 +1,44 @@
 # Changelog
 
+## v0.8.31（2026-12-01）
+
+**README 在宣传三个已经删掉的功能。发现方式：人工扫一遍对外文档。**
+
+### 对外文档的过时内容（5 处）
+
+| 文件 | 写的 | 实际 |
+|---|---|---|
+| **README.zh-CN.md:129** | 「跑引擎跑不了的部分：**假设倾倒、预验尸、用户约束画像**」 | **这三个 v0.8.19 全删了** |
+| **README.md:149** | 同上（assumption dumping / pre-mortem / user-constraint profiling） | 同上 |
+| README 两版 | 「**六条** DoD 机检」 | **五条**（v0.8.15 减的） |
+| README 两版 | 「**三区**诚实报告」 | 现在是「**前置检查 + 三块交代**」四块结构 |
+| README.zh-CN.md:133 / README.md:153 | 「**124 张**卡分两层 / 公共层 **108** 张」 | **128 张 / 公共层 115 张** |
+| RELEASING.md:34 | `loadCards` 应返回 **124** 张 | **128** |
+| package.json description | 「three-zone honest reports」 | 四块结构 |
+
+**说明**：`premortem` 作为**用户的搜索关键词**保留在 manifest/package.json 的触发词里
+（用户会这么搜），但正文不再宣传这个功能存在。
+
+### 新增一道自检门（补上缺口为什么一直没被发现）
+
+**卡数门只查数字，查不到「宣传已经不存在的功能」。** 所以这三处错误活了十几天。
+
+新增第 5c 门：扫描 `README.md` / `README.zh-CN.md` / `RELEASING.md`，
+出现「假设倾倒 / 预验尸 / 用户约束画像 / assumption dumping / user-constraint profiling」
+或「三区 / three-zone」即红。
+
+**只查对外文档**——CHANGELOG 和 SKILL.md 里记「v0.8.19 删了这三个」是历史记录，不该红。
+
+**反向验证**：往 README 塞一个「假设倾倒」，门立刻报红；删掉后恢复绿。
+
+### 顺手清掉的
+
+- `tools/install-win.bat`（被 `1-先运行我.bat` 取代的废弃版本）
+
+### 验证
+
+全仓 **155/155**、自检全绿（含新增第 5c 门）、⑰门 12/12 零增。
+
 ## v0.8.30（2026-12-01）
 
 **发布市场包前做了一次「用户视角」审查，发现三个上不了台面的问题。**
