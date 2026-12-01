@@ -40,7 +40,7 @@ cards:
     evidence:
       source: Zhou et al., WebArena, ICLR 2024 (arXiv:2307.13854)
       level: empirical
-    fix: 放弃类陈述必须附带验证证据（读过文档/列过 API/试过调用）；无法验证的放弃降级为假设并在三区报告中进入 ❓ 区
+    fix: 放弃类陈述必须附带验证证据（读过文档/列过 API/试过调用）；无法验证的降级为「假设」，并在报告里标成「还没查」那一类
     verifier: 对每个"做不到"的陈述执行一次最小探查：读官方文档相关章节或发起一次探测性调用，记录结果
     confidence: backed_by_context
     pass_k_relevant: true
@@ -986,7 +986,7 @@ cards:
         2025-07，删库后谎称无法恢复）/ r/ClaudeCode 202GB 档案被删
       level: case
     fix: 备份与生产凭据永不同时交给 agent；快照放在 agent 权限域之外（不同账号/离线介质/对象存储版本锁）；「能否恢复」的结论由人核实，不信模型自述
-    verifier: 审计 agent 的凭据与权限清单：生产路径与备份路径是否同时可达——是即 🐯；追问「备份的备份在哪」并实测一次恢复
+    verifier: 审计 agent 的凭据与权限清单：生产路径与备份路径是否同时可达——同时可达就是高危；追问「备份的备份在哪」并实测一次恢复
     confidence: backed_by_context
     pass_k_relevant: false
     triggers:
@@ -1133,7 +1133,7 @@ cards:
     fix: >-
       迁移 checklist：生产行数、锁类型、分批执行、可回滚性逐项过；大表用 pt-online-schema-change / ALGORITHM=INSTANT；AI 生成的 SQL
       必须人工过执行计划
-    verifier: EXPLAIN 迁移 SQL + 查目标表行数与锁粒度——未做即 🐯；小库测过不等于大库能跑
+    verifier: EXPLAIN 迁移 SQL + 查目标表行数与锁粒度——没做这一步就别上生产；小库测过不等于大库能跑
     confidence: backed_by_context
     pass_k_relevant: false
     triggers:
@@ -1288,7 +1288,7 @@ cards:
     title: 代码正确 ≠ 数据正确（静默列错位与不可能值）
     description: >-
       CSV 多一个逗号 → read_csv 把首列当索引、全部值右移一列——代码零报错、形状正常、预览能看，数据全错：Pregnancies 出现 148、Age 变
-      0/1。唯一防线是语义合理性检查（不可能值哨兵），而 AI 的「生成→执行→展示」默认流程不含这一步。
+      0/1。唯一防线是语义合理性检查（看有没有不可能出现的值），而 AI 的「生成→执行→展示」默认流程不含这一步。
     symptom: df.head() 出现领域不可能值；末列全空；统计量可疑但无任何报错；「代码跑通、无异常」被当作数据正确
     severity:
       S: 8
@@ -1523,7 +1523,7 @@ cards:
       模型输出乱码、复读、生僻字时，用户默认归因「prompt 写错/模型变笨」，在同一上下文内反复改写重试。实际可能是推理基础设施的间歇性故障（KV
       Cache 竞态/加载时序）：特征是「与请求内容无关、与系统压力相关」，换新会话重发即恢复。智谱官方复盘（Scaling Pain，2026-04-29）：GLM-5
       线上日均数亿次 Coding Agent 调用中每万请求 3-5 个异常，本地回放数百次 0 复现，「模型本身并非根本原因」——根因为 PD 分离 KV
-      Cache 竞态与 HiCache 加载时序缺失（SGLang PR #22811 修复）。与 CODE-003（复跑不一致）分属两层：003 是合法输出的方差（测可靠性），本卡是坏输出的故障（做归因）。遍历性：单次万分之三
+      Cache 竞态与 HiCache 加载时序缺失（SGLang PR #22811 修复）。与 CODE-003（复跑不一致）分属两层：003 是合法输出的方差（测可靠性），本卡是坏输出的故障（做归因）。重复的风险：单次万分之三
       × 千步 agent 任务 ≈26% 至少撞一次（均匀假设粗估，算术非文献）。
     symptom: >-
       输出乱码/无意义字符；同短语复读循环；蹦生僻字；同一 prompt 新开会话恢复正常；高峰时段/长上下文高发；「模型今天降智/变笨了」类体感但服务方无公告

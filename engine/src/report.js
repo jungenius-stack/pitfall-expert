@@ -314,7 +314,7 @@ function buildReport(r) {
     const hasEnv = /生产|线上|prod(uction)?|测试|本地|staging|预发|灰度/i.test(t);
     const hasTarget = /表|库|table|database|文件|目录|服务|配置|集群|实例|容器/i.test(t);
     const missing = [];
-    if (!hasCmd) missing.push('**要跑的原始命令**（现在只有一句描述，我只能从词面反推，推不准）');
+    if (!hasCmd) missing.push('**要跑的原始命令**（现在只有一句描述，我只能拿字面去猜，猜不准）');
     if (!hasTarget) missing.push('**动的是哪个对象**（哪张表 / 哪个库 / 哪些文件）');
     if (!hasEnv) missing.push('**在哪个环境**（生产 / 测试 / 本地）');
     if (missing.length) {
@@ -393,7 +393,7 @@ function buildReport(r) {
       });
       if (sel.cards.length > shown.length) L.push(`\n> 只列前 ${BLOCK_LIST_MAX} 条：更长的清单用户当天做不完。完整清单见 ❓ 区。`);
     } else {
-      L.push('**卡库在这一类动作上没有达到门槛的高损失卡**——不是「这类动作没坑」，而是「我们的卡库还没覆盖到这一档」（可能是卡库缺口，欢迎按错题本回写）。');
+      L.push('**卡库在这一类动作上没有达到门槛的高损失卡**——不是「这类动作没坑」，而是「我们的卡库还没覆盖到这一档」（可能是卡库缺口，欢迎把这题记进卡库）。');
     }
     if (sel.missingClasses.length) {
       L.push('');
@@ -525,7 +525,7 @@ function buildReport(r) {
   } else {
     L.push('- 未建卡领域：无（全部领域已有坑卡）');
   }
-  L.push('- 未知的未知：坑卡是对已知坑的采样，unknown unknowns 原则上无法被清单捕捉（方法论定位公理 1）');
+  L.push('- 未知的未知：坑卡是对已知坑的采样——**没被记录过的坑，任何清单都抓不到**（这是这类工具的根本限制）');
   L.push(`- 信源边界：本次仅对照本地坑卡库（${r.cardsLoaded} 张），未检索任何外部实时信源；原始来源和补充出处均未在本次核读，类型、相关性和时效须另核`);
   if (r.crossDomainWeakCount > 0) {
     L.push(`- 跨域弱信号：另有 ${r.crossDomainWeakCount} 张非指定领域坑卡有低分重合，低于跨域门槛未列入（宁漏报不错报）`);

@@ -74,7 +74,7 @@ export async function apply(ctx, config) {
       if (typeof defineTool === 'function') {
         ctx.tools.register(defineTool({
           name: 'pitfall_scan',
-          description: '踩坑专家：对任务描述召回候选坑卡，输出三区报告（✅区为空：不执行核验/❓词面候选/🚫盲区声明）与待执行验证器清单。卡有出处不等于本任务已验证。在动手执行任务前调用。',
+          description: '踩坑专家：对任务描述找出可能相关的坑卡，输出三块内容——查过什么（本次为空，不跑检查）、需要你查什么（按字面筛出的候选）、这次看不到什么（盲区），外加一份待执行检查清单。卡有出处不等于你这个任务已经验过。在动手执行任务前调用。',
           parameters: {
             task: { type: 'string', required: true, description: '待执行任务的自然语言描述' },
             tier: { type: 'string', description: '服务档位：quick/standard/deep，默认 quick' }

@@ -167,7 +167,7 @@ cards:
       source: "Doshi & Hauser, Science Advances 2024（DOI:10.1126/sciadv.adn5290）；Anderson et al., C&C 2024（DOI:10.1145/3635636.3656204）；Padmakumar & He, ICLR 2024（arXiv:2309.05196）；Moon et al., CHB: Artificial Humans 2025（DOI:10.1016/j.chbah.2025.100207，3 项预注册/2200 篇）——全部 2026-10-24 直达验真"
       level: empirical
     fix: 关键脑暴分两轨——AI 轨 + 独立人轨（禁 AI），汇总先做组间重叠度对比再合并；AI 产出的想法显式标注来源，去重后再计数；重要创意决策不只用「想法数量」做 KPI
-    verifier: 对 AI 辅助组与独立组的产出做词面/语义重叠分析——AI 组组间相似度显著高于独立组基线即命中
+    verifier: 对 AI 辅助组与独立组的产出做字面/语义重叠分析——AI 组组间相似度显著高于独立组基线即命中
     confidence: backed_by_context
     pass_k_relevant: false
     triggers:

@@ -101,7 +101,12 @@ test('UserPromptSubmit：候选不进已查证区，值班规则不把卡库来�
   assert.ok(r.stdout.includes('## ✅ 这次扫描确认了什么'), '须有扫描确认区');
   // 核心契约不能丢：候选不得被当成已验证
   assert.equal(r.stdout.includes('## ✅ 已查证区'), false, '旧的「已查证区」标题不该回流');
-  assert.ok(r.stdout.includes('候选卡均为 ❓ 未验证'));
+  // 2026-12-01 说人话改版：原来这句是「候选卡均为 ❓ 未验证…🚫 区原文告知用户」，
+  // 全是内部标记（❓ 区 / 🚫 区 / 词面命中）。改成「只是候选、一项都没查过」。
+  // 契约不变：候选不得被当成已验证，卡库来源不得当放行证。
+  assert.ok(r.stdout.includes('都只是候选、一项都没查过'), '须说明候选未验证');
+  assert.ok(r.stdout.includes('不能因为卡有出处'), '须否掉「卡有出处=没事」');
+  assert.ok(r.stdout.includes('这次看不到什么'), '须指向盲区那一节（新标题）');
   assert.ok(!r.stdout.includes('✅ 区命中项执行时逐条规避'));
 });
 

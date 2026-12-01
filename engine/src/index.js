@@ -39,9 +39,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       openWorldHint: false
     },
     description: '踩坑专家扫描引擎：在 AI 执行任务之前，对该任务做系统性风险预判。' +
-      '按领域坑卡库逐条对照，输出三区报告（✅区为空：引擎不执行核验 / ❓词面候选 / 🚫盲区声明）+ 待执行验证器清单。' +
+      '按领域坑卡库逐条对照，输出三块内容：查过什么（本次为空，引擎不跑检查）、需要你查什么（按字面筛出的候选）、这次看不到什么（盲区），外加一份待执行的检查清单。' +
       '卡库覆盖七域：代码、数学、调研/决策、Agent 安全、科学/ML、创意写作、战略；' +
-      '未建卡领域（decision/meta）会在盲区显式声明。' +
+      '没有坑卡的领域（决策/战略、元任务）会在「这次看不到什么」里明说。' +
       '当用户要求“踩坑/避坑/预判风险/动手前先查坑/premortem”，或任何任务执行前的风险审查场景时使用。',
     inputSchema: {
       type: 'object',
@@ -56,13 +56,13 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           default: 'auto',
           description: '任务领域；auto = 自动判定。已建卡七域：code/math/research-decision/agent-security/' +
             'science/creative/strategy。未建卡领域（decision/meta）也可指定，' +
-            '此时本域无卡可对照，盲区将显式声明'
+            '此时本域无卡可对照，会在「这次看不到什么」里明说'
         },
         tier: {
           type: 'string',
           enum: ['quick', 'standard', 'deep'],
           default: 'standard',
-          description: '服务档位：quick=⚡快扫（只报告不验证）；standard=🛡️标准（报告+验证器清单）；deep=🔬深审（+RPN排序+对抗追问）'
+          description: '扫描深度：quick=快速过一遍（只列候选，不给检查办法）；standard=标准（给报告+待执行检查清单）；deep=深审（再加风险排序和对抗追问）'
         },
         cards_dir: {
           type: 'string',
