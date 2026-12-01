@@ -176,20 +176,31 @@ pass "AI 安装说明 + 规则块（放包根，丢给 AI 即用）"
 # Claude Code / ZCode」这些他机器上根本不存在的东西。那是我的机器清单，不是他的。
 # 现在按平台注入：包里只列本平台的 3 个客户端（WorkBuddy ×2 + Qoder）。
 CLIENTS_SRC="$REPO_ROOT/tools/ai-clients-$MODE.md"
+RULES_SRC="$REPO_ROOT/tools/ai-rules-$MODE.md"
 [ -f "$CLIENTS_SRC" ] || fail "缺平台客户端表：$CLIENTS_SRC"
+[ -f "$RULES_SRC" ] || fail "缺平台规则写法：$RULES_SRC"
 if [ "$MODE" = "win" ]; then
   HOME_HINT='Windows 上是 `%USERPROFILE%`（如 `C:\Users\你的名字`）'
   MANUAL_RUN='双击包里的 `1-先运行我.bat`（Windows 版一键安装）'
+  CLIENT_NOTE='用户的机器上有 WorkBuddy 中国版、Qoder CN、DeepSeek harness 三个，没有别的。'
 else
   HOME_HINT='Mac 上是 `$HOME`（即 `/Users/你的用户名`），它是当前用户的家目录'
   MANUAL_RUN='在包里运行 `sh install.sh`（Mac 版一键安装）'
+  CLIENT_NOTE='WorkBuddy 可能有两个家目录（中国版 `~/.workbuddy`、国际版 `~/.workbuddy-ai`），两个都可能同时存在；用「本会话能加载到哪些技能」或 `app/app-config.json` 的修改时间判断哪个真的在跑。两个都在就两个都装。'
 fi
-python3 - "$PKG/AI-安装说明.md" "$CLIENTS_SRC" "$HOME_HINT" "$MANUAL_RUN" <<'INJECT'
+python3 - "$PKG/AI-安装说明.md" "$CLIENTS_SRC" "$RULES_SRC" "$HOME_HINT" "$MANUAL_RUN" "$CLIENT_NOTE" <<'INJECT'
 import sys
-tpl, clients, home_hint, manual = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+tpl, clients, rules, home_hint, manual, client_note = sys.argv[1:7]
 body = open(tpl, encoding='utf-8').read()
 section = open(clients, encoding='utf-8').read().strip()
-reps = {'{{CLIENTS_SECTION}}': section, '{{HOME_HINT}}': home_hint, '{{MANUAL_RUN}}': manual}
+rules_section = open(rules, encoding='utf-8').read().strip()
+reps = {
+    '{{CLIENTS_SECTION}}': section,
+    '{{RULES_SECTION}}': rules_section,
+    '{{HOME_HINT}}': home_hint,
+    '{{MANUAL_RUN}}': manual,
+    '{{CLIENT_NOTE}}': client_note,
+}
 for k in reps:
     if k not in body:
         sys.exit(f'模板里没有 {k} 占位符')
@@ -198,16 +209,24 @@ for k, v in reps.items():
 open(tpl, 'w', encoding='utf-8').write(body)
 INJECT
 # 注入后必须真的换掉了——没换就等于又把我的机器清单发给了别人
-grep -q '{{CLIENTS_SECTION}}\|{{HOME_HINT}}\|{{MANUAL_RUN}}' "$PKG/AI-安装说明.md" && fail "客户端表注入失败（占位符还在）"
+grep -q '{{CLIENTS_SECTION}}\|{{RULES_SECTION}}\|{{HOME_HINT}}\|{{MANUAL_RUN}}\|{{CLIENT_NOTE}}' "$PKG/AI-安装说明.md" && fail "客户端表/规则写法注入失败（占位符还在）"
 # 反向断言：本平台的说明书不许出现别的平台的端名/路径
 # 这几条是照着「朋友那台机器报出我一堆没装的端」那次事故写的——
 # 只要包里出现跨平台的东西，AI 就会照着查，然后把它们写进报告。
+#
+# 2026-12-02 按实际端清单重写：
+#   Mac 包 = WorkBuddy 中/英 + DSH + Codex + 豆包（无 Qoder）
+#   Win 包 = WorkBuddy 中 + Qoder + DSH（无豆包、无 Codex、无国际版）
+# 所以判据要跟着改——原来把 DSH 写成「Mac 专属」是错的，两边都有 DSH。
 if [ "$MODE" = "win" ]; then
-  grep -qE 'Library/Application Support|\.agnes|\.codex/skills|\.dsh/skills|ZCode|sh install\.sh' "$PKG/AI-安装说明.md" \
-    && fail "Windows 包里出现了 Mac 专属内容（客户端名或安装命令）"
+  grep -qE 'Library/Application Support|Doubao|豆包|\.codex|Codex|workbuddy-ai|国际版|sh install\.sh' "$PKG/AI-安装说明.md" \
+    && fail "Windows 包里出现了不该有的客户端（豆包/Codex/国际版/Mac 安装命令）"
 else
   grep -qE '%USERPROFILE%|%APPDATA%|%LOCALAPPDATA%|\.bat' "$PKG/AI-安装说明.md" \
     && fail "Mac 包里出现了 Windows 专属内容（路径变量或 .bat）"
+  # 爸爸没有 Qoder（2026-12-02 按用户实际清单）
+  grep -qE 'Qoder|\.qoder' "$PKG/AI-安装说明.md" \
+    && fail "Mac 包里出现了 Qoder——爸爸的机器上没有这个客户端"
 fi
 # 报实际端数，不写死，也不数错（原来只数表格行，把文档里所有 | ** 的行都算进去 → 报 182 端）
 CLIENT_COUNT=$(awk '/^## 第 2 步/{f=1} /^## 第 2b 步/{f=0} f && /^\| \*\*/{n++} END{print n+0}' "$PKG/AI-安装说明.md")

@@ -208,9 +208,11 @@ fi
 # ---------- 安装 ----------
 step "安装技能文件（五处落点）"
 
-# 2026-12-01 补 Qoder：用户要求三端（WorkBuddy/Qoder/DSH）都要。
-# 原来漏了 ~/.qoder/skills —— 本机实测那里装着一个 0.8.3 旧版，证明 Qoder 读这个路径。
-AGENTS_PARENTS="${HOME_DIR}/.agents ${HOME_DIR}/.claude ${HOME_DIR}/.codex ${HOME_DIR}/.workbuddy ${HOME_DIR}/.dsh ${HOME_DIR}/.qoder"
+# 2026-12-02 按用户实际清单定：
+#   爸爸的机器 = WorkBuddy 中/英 + DSH + Codex + 豆包，没有 Qoder。
+# 这一行是「探这些父目录，存在就装」，不存在就跳过——所以多列不会多装东西。
+# .agents/.claude 保留：它们是共享池（ZCode/Claude Code 读），装了也没副作用。
+AGENTS_PARENTS="${HOME_DIR}/.agents ${HOME_DIR}/.claude ${HOME_DIR}/.codex ${HOME_DIR}/.workbuddy ${HOME_DIR}/.workbuddy-ai ${HOME_DIR}/.dsh"
 DOUBAO_WS="${HOME_DIR}/Library/Application Support/Doubao/Profile 1/.doubao/agent_mode/workspace"
 DOUBAO_NEW="${DOUBAO_WS}/.user_skills"
 DOUBAO_OLD_V1="${DOUBAO_WS}/.skills"
@@ -277,19 +279,27 @@ say "✓ Codex：${CODEX_AGENTS}"
 # 每次对话和任务都默认生效。之前写 SOUL.md 是错的 —— 它的 read_when
 # 是「Before important replies」，只在重要回复前读，不是每次。
 # 改 JSON 的逻辑放在独立脚本里（tools/write-wb-prompt.mjs），已实测过幂等与原文保留。
-WB_CFG="${HOME_DIR}/.workbuddy/app/app-config.json"
-if [ -d "${HOME_DIR}/.workbuddy" ] && [ -f "${WB_CFG}" ]; then
-  backup_file "${WB_CFG}"
-  if node "${PKG_ROOT}/write-wb-prompt.mjs" "${WB_CFG}" "${PKG_ROOT}/global-rules.txt" 2>&1 | sed 's/^/    /'; then
-    say "✓ WorkBuddy：${WB_CFG}（常驻指令已写入，每次对话生效）"
+#
+# 2026-12-02 补：两个 WorkBuddy 实例都要写。原来只写 ~/.workbuddy，
+# 用国际版的人装了技能却拿不到全局规则——技能在、规则不在，等于每次都得自己说「先踩坑」。
+write_wb_rules() {
+  _home="$1"; _label="$2"
+  _cfg="${_home}/app/app-config.json"
+  if [ -d "${_home}" ] && [ -f "${_cfg}" ]; then
+    backup_file "${_cfg}"
+    if node "${PKG_ROOT}/write-wb-prompt.mjs" "${_cfg}" "${PKG_ROOT}/global-rules.txt" 2>&1 | sed 's/^/    /'; then
+      say "✓ ${_label}：${_cfg}（常驻指令已写入，每次对话生效）"
+    else
+      fail "写 ${_label} 常驻指令失败"
+    fi
+  elif [ -d "${_home}" ]; then
+    say "（${_label} 已装但 app-config.json 不存在——先启动一次再跑本脚本）"
   else
-    fail "写 WorkBuddy 常驻指令失败"
+    say "（跳过 ${_label}：${_home} 不存在）"
   fi
-elif [ -d "${HOME_DIR}/.workbuddy" ]; then
-  say "（WorkBuddy 已装但 app-config.json 不存在——先启动一次 WorkBuddy 再跑本脚本）"
-else
-  say "（跳过 WorkBuddy：${HOME_DIR}/.workbuddy 不存在）"
-fi
+}
+write_wb_rules "${HOME_DIR}/.workbuddy"    "WorkBuddy 中国版"
+write_wb_rules "${HOME_DIR}/.workbuddy-ai" "WorkBuddy 国际版"
 
 # DSH：agent-instructions.md
 DSH_AI="${HOME_DIR}/.dsh/profiles/desktop/agent-instructions.md"

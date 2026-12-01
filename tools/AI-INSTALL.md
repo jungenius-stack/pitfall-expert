@@ -20,9 +20,7 @@
    这个包解压后约 23M／三千多个文件，应用内导入器实测上限约 2MB，会装失败或只装一半。
 
 3. **确认这台机器上有哪些客户端**——以目录实际存在为准，不要凭想象列。
-   WorkBuddy 可能有两个家目录（中国版 `~/.workbuddy`、国际版 `~/.workbuddy-ai`），
-   两个都可能同时存在；用「本会话能加载到哪些技能」或 `app/app-config.json`
-   的修改时间判断哪个真的在跑。两个都在就两个都装。
+{{CLIENT_NOTE}}
 
 ---
 
@@ -83,7 +81,7 @@ with zipfile.ZipFile(src) as z:
 
 规则正文在这个包的 **`rules-block.txt`** 里，原样使用，不要改写压缩。
 
-### WorkBuddy（中国版 / 国际版）
+### WorkBuddy
 
 改 `app/app-config.json`：
 
@@ -93,26 +91,7 @@ with zipfile.ZipFile(src) as z:
 - 写前先备份 `app-config.json`
 - 写完确认 JSON 还能解析，`toneStyle` / `locale` / `disableAgentTeams` 等其它字段都还在
 
-### Qoder
-
-Qoder 的记忆是「索引 + 分文件」结构，不是单个 AGENTS.md：
-
-1. 新建 `~/.qoder/memory/pitfall-rules.md`，内容 = 规则块（含起止标记）
-2. 在 `~/.qoder/memory/MEMORY.md` 末尾加一行（如果还没有）：
-   ```
-   - [踩坑规则](pitfall-rules.md) — 决策类请求先出「踩坑清单」：隐含假设 / 逐条标态 / 分两档
-   ```
-
-### DSH（仅当这台机器上确实有 `~/.dsh`）
-
-写 `~/.dsh/profiles/desktop/agent-instructions.md`（追加规则块，幂等）。
-
-**这个路径没有跨平台验证过。** 如果 DSH 确实装了、但这个文件写完后
-用户在 DSH 里发「先踩坑」没反应，说明路径不对——报告里要写清楚这一点。
-
-### Codex（仅当这台机器上确实有 `~/.codex`）
-
-写 `~/.codex/AGENTS.md`（追加规则块，幂等）。
+{{RULES_SECTION}}
 
 ---
 
@@ -124,15 +103,15 @@ Qoder 的记忆是「索引 + 分文件」结构，不是单个 AGENTS.md：
 ```
 | 客户端 | 技能 | 全局规则 | 路径 / 备注 |
 |---|---|---|---|
-| WorkBuddy 中国版 | ✅ 已装 | ✅ 已写 | ~/.workbuddy |
-| WorkBuddy 国际版 | ⏭ 没装 | — | 目录不存在 |
+| （客户端名） | ✅ 已装 | ✅ 已写 | （真实路径） |
+| （客户端名） | ⏭ 没装 | — | 目录不存在 |
 
 没做成的事：
 - xxx（原因：xxx）
 ```
 
-如果三个客户端全都没装（说明用户可能还没启动过它们），就写一行字：
-「这台机器上没找到 WorkBuddy / Qoder 的技能目录，请先打开其中一个再让我装。」
+如果表上这一批客户端一个都没找到（说明用户可能还没启动过它们），就写一行字：
+「这台机器上一个客户端目录都没找到，请先打开你想装的那个再让我装。」
 
 **然后告诉用户怎么验证（30 秒）：**
 

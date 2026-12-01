@@ -143,13 +143,14 @@ Write-Step "1/3 装技能"
 # 四个端，与 AI-安装说明.md 第 2 步的表保持一致（2026-12-01 对齐）。
 # 脚本和 AI 说明书是两条独立的安装路径，端清单漂移过一次：
 # 脚本缺 WorkBuddy 国际版，AI 说明缺 DSH。现在两边都是这 4 个，
-# 改一边时必须同步另一边。
+# 三个端，与 AI-安装说明.md 第 2 步的表一致（2026-12-02 按用户实际在用重排）：
+#   朋友的机器 = WorkBuddy 中国版 + Qoder CN + DeepSeek harness，没有国际版。
+# 改一边时必须同步另一边——这两处漂移过一次（脚本 4 端 / 说明 3 端）。
 $installed = 0
 $targets = @(
-  @{ Dir = (Join-Path $HomeDir '.workbuddy\skills');    Label = 'WorkBuddy 中国版' },
-  @{ Dir = (Join-Path $HomeDir '.workbuddy-ai\skills'); Label = 'WorkBuddy 国际版' },
-  @{ Dir = (Join-Path $HomeDir '.qoder\skills');        Label = 'Qoder' },
-  @{ Dir = (Join-Path $HomeDir '.dsh\skills');          Label = 'DeepSeek Harness' }
+  @{ Dir = (Join-Path $HomeDir '.workbuddy\skills'); Label = 'WorkBuddy 中国版' },
+  @{ Dir = (Join-Path $HomeDir '.qoder\skills');     Label = 'Qoder' },
+  @{ Dir = (Join-Path $HomeDir '.dsh\skills');       Label = 'DeepSeek Harness' }
 )
 foreach ($t in $targets) {
   if (Copy-Skill $t.Dir $t.Label) { $installed++ }
@@ -231,8 +232,9 @@ function Write-GlobalRule($cfgPath, $label) {
 }
 
 if (Test-Path $RuleFile) {
-  Write-GlobalRule (Join-Path $HomeDir '.workbuddy\app\app-config.json')    'WorkBuddy 中国版'
-  Write-GlobalRule (Join-Path $HomeDir '.workbuddy-ai\app\app-config.json') 'WorkBuddy 国际版'
+  # 只写中国版（2026-12-02：朋友的机器没有国际版；Write-GlobalRule 自带存在性判断，
+  # 没装就跳过，所以写错了也不会出错，但报告里会多一行他没装的东西——那正是要避免的）
+  Write-GlobalRule (Join-Path $HomeDir '.workbuddy\app\app-config.json') 'WorkBuddy 中国版'
 } else {
   Write-Warn "找不到 规则块.txt，跳过常驻指令"
 }
