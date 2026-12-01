@@ -1,4 +1,4 @@
-**只查下面这 3 个。** 这台是 Windows 包。
+**只查下面这几个。** 这台是 Windows 包。
 
 Windows 上 `~` = `%USERPROFILE%`（通常是 `C:\Users\<你的名字>`）。
 
@@ -7,8 +7,11 @@ Windows 上 `~` = `%USERPROFILE%`（通常是 `C:\Users\<你的名字>`）。
 | **WorkBuddy 中国版** | `%USERPROFILE%\.workbuddy\skills\` | `%USERPROFILE%\.workbuddy\app\app-config.json` → `personalization.customPrompt` |
 | **WorkBuddy 国际版** | `%USERPROFILE%\.workbuddy-ai\skills\` | `%USERPROFILE%\.workbuddy-ai\app\app-config.json` → 同上 |
 | **Qoder** | `%USERPROFILE%\.qoder\skills\` | `%USERPROFILE%\.qoder\memory\`（新建 `pitfall-rules.md` + 在 `MEMORY.md` 加一行索引） |
+| **DeepSeek Harness（DSH）** | `%USERPROFILE%\.dsh\skills\` | `%USERPROFILE%\.dsh\profiles\desktop\agent-instructions.md` |
 
-三个之外，**只有用户在对话里说自己还在用别的客户端时**，才去查那个客户端的目录。
+**这 4 个都查一遍**，存在就装。用户可能在用其中任意几个，不要只装一个就结束。
+
+这 4 个之外，**只有用户在对话里说自己还在用别的客户端时**，才去查那个客户端的目录。
 不要主动列一台机器上可能根本没有的客户端清单——报告里出现用户没装的东西，只会让他困惑。
 
 **如果用户说在用的客户端，但上表的目录不存在**：

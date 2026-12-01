@@ -74,21 +74,28 @@ cp -R "$REPO_ROOT/engine/src" "$SKILL_DIR/engine/src"
 cp "$REPO_ROOT/engine/package.json" "$SKILL_DIR/engine/"
 cp "$REPO_ROOT/engine/package-lock.json" "$SKILL_DIR/engine/" 2>/dev/null || true
 cp "$REPO_ROOT/engine/README.md" "$SKILL_DIR/engine/" 2>/dev/null || true
-# node_modules 按模式裁剪（2026-12-01 实测后定）：
-#   mac → 全套（含 MCP SDK）。给程序员用命令行装，不受应用内导入器限制。
-#   win → 只带 js-yaml + argparse。实测本机 WorkBuddy 能装的技能最大 2.1MB/43 文件，
-#         满血包 29MB/3723 文件是它的 14 倍，应用内导入器大概率吃不下；
-#         而 CLI 链路（scanner/report/cli）只需要 js-yaml，MCP SDK 只有 MCP 入口才用。
+# node_modules 两种模式（2026-12-01 定，win 于同日改）：
+#   mac → 全套（含 MCP SDK）
+#   win → 也是全套（2026-12-01 用户裁决：朋友的 Qoder 配了 mcpServers，要能走 MCP）
+#
+# 为什么改成全套而不是手工列依赖：MCP SDK 的传递依赖有十几层（zod / hono / express /
+# ajv / eventsource…），手工列清单漏一个就是运行时 MODULE_NOT_FOUND，而且漏了不会在
+# 打包时报错——只在用户机器上第一次调 MCP 时才炸。整目录复制不会漏。
+#
+# 代价（必须说清，别装作没有）：
+#   · 解压后技能目录从 2.3M 变成约 23M / 三千多个文件
+#   · WorkBuddy **应用内**导入器实测吃不下这么大的技能（上限约 2.1MB/43 文件）
+#   · 所以这个包必须走「丢给 AI 装」这条路（AI 是文件级复制，不受导入器限制），
+#     不能让用户在 WorkBuddy 的技能页点导入——那条路会失败。
+#   这一点写在包的 AI 说明和 说明.txt 里。
 case "$MODE" in
   mac)
     cp -R "$REPO_ROOT/engine/node_modules" "$SKILL_DIR/engine/node_modules"
     ENGINE_NOTE="全套（含 MCP SDK）"
     ;;
   win)
-    mkdir -p "$SKILL_DIR/engine/node_modules"
-    cp -R "$REPO_ROOT/engine/node_modules/js-yaml"  "$SKILL_DIR/engine/node_modules/"
-    cp -R "$REPO_ROOT/engine/node_modules/argparse" "$SKILL_DIR/engine/node_modules/" 2>/dev/null || true
-    ENGINE_NOTE="精简（js-yaml + argparse，去 MCP SDK）"
+    cp -R "$REPO_ROOT/engine/node_modules" "$SKILL_DIR/engine/node_modules"
+    ENGINE_NOTE="全套（含 MCP SDK，Qoder 走 MCP 用）"
     ;;
 esac
 ENGINE_SIZE=$(du -sh "$SKILL_DIR/engine" | awk '{print $1}')
@@ -202,7 +209,10 @@ else
   grep -qE '%USERPROFILE%|%APPDATA%|%LOCALAPPDATA%|\.bat' "$PKG/AI-安装说明.md" \
     && fail "Mac 包里出现了 Windows 专属内容（路径变量或 .bat）"
 fi
-pass "AI 安装说明：已注入 ${MODE} 客户端表（3 端，无跨平台残留）"
+# 报实际端数，不写死，也不数错（原来只数表格行，把文档里所有 | ** 的行都算进去 → 报 182 端）
+CLIENT_COUNT=$(awk '/^## 第 2 步/{f=1} /^## 第 2b 步/{f=0} f && /^\| \*\*/{n++} END{print n+0}' "$PKG/AI-安装说明.md")
+[ "$CLIENT_COUNT" -ge 3 ] || fail "客户端表少于 3 端（实际 ${CLIENT_COUNT}），注入可能失败"
+pass "AI 安装说明：已注入 ${MODE} 客户端表（${CLIENT_COUNT} 端，无跨平台残留）"
 
 # ── 7. 清理与打包 ──
 find "$PKG" -name '.DS_Store' -delete

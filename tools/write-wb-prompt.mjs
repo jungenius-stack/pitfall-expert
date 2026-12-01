@@ -45,11 +45,19 @@ if (!json.personalization || typeof json.personalization !== 'object') {
 let cur = String(json.personalization.customPrompt || '');
 
 // 幂等：删掉旧的规则块（含标记），重装不会叠加
-const re = new RegExp(
-  START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?' + END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-  'g'
-);
-cur = cur.replace(re, '').trimEnd();
+//
+// 2026-12-01 事故：本机 ~/.codex/AGENTS.md 里同时躺着两套规则块——
+// 这个写入器的【踩坑专家·全局规则】和另一个脚本的 <!-- pitfall-global -->。
+// 根因是每个写入方只删自己那套标记，谁也看不见对方。
+// 修法：两套已知标记都先清掉，再写自己这一份。
+const strip = (s, start, end) => {
+  const re = new RegExp(
+    start.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?' + end.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    'g'
+  );
+  return s.replace(re, '');
+};
+cur = strip(strip(cur, START, END), '<!-- pitfall-global:start -->', '<!-- pitfall-global:end -->').trimEnd();
 
 const rules = fs.readFileSync(rulesPath, 'utf8').trimEnd();
 const block = `${START}\n${rules}\n${END}`;

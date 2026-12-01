@@ -197,8 +197,15 @@ function Write-GlobalRule($cfgPath, $label) {
 
     $cur = [string]$json.personalization.customPrompt
     # 移除旧的规则块（幂等）
+    #
+    # 2026-12-01 事故：同一台机器上可能躺着一套别的脚本写的规则块
+    # （<!-- pitfall-global:start --> ... <!-- pitfall-global:end -->）。
+    # 每个写入方只删自己那套标记，结果就是装一次多一块。
+    # 这里两套都清，再写自己这一份。
     $pattern = [regex]::Escape($MarkStart) + '(?s).*?' + [regex]::Escape($MarkEnd)
-    $cur = [regex]::Replace($cur, $pattern, '').TrimEnd()
+    $cur = [regex]::Replace($cur, $pattern, '')
+    $oldPat = '<!-- pitfall-global:start -->' + '(?s).*?' + '<!-- pitfall-global:end -->'
+    $cur = [regex]::Replace($cur, $oldPat, '').TrimEnd()
 
     $rules = Get-Content $RuleFile -Raw -Encoding UTF8
     $block = $MarkStart + "`r`n" + $rules.TrimEnd() + "`r`n" + $MarkEnd

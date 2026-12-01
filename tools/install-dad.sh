@@ -28,11 +28,16 @@ step() { printf '\n== %s ==\n' "$*"; }
 # ---------- 基本路径（全部 ${VAR} 定界，防 CODE-016） ----------
 SCRIPT_PATH="${0:-}"
 PKG_ROOT="$(cd "$(dirname "${SCRIPT_PATH}")" && pwd)"
-# 技能源查找（三种包结构，2026-12-01 补齐）：
-#   ① 满血包：install.sh 与 SKILL.md 同级（技能文件就在包根）
-#   ② 其它打包：<根>/skills/pitfall-expert/
-#   ③ 仓库开发：tools/ 下运行，上跳一级到 skills/pitfall-expert/
-if [ -f "${PKG_ROOT}/SKILL.md" ]; then
+# 技能源查找（四种包结构，2026-12-01 二次补齐）：
+#   ① 满血 zip：<根>/技能/pitfall-expert/  ← 当前 Mac 满血包的实际结构
+#   ② 平铺满血包：install.sh 与 SKILL.md 同级（技能文件就在包根）
+#   ③ 其它打包：<根>/skills/pitfall-expert/
+#   ④ 仓库开发：tools/ 下运行，上跳一级到 skills/pitfall-expert/
+# 2026-12-01 事故：打包器早就把技能下沉到「技能/」子目录了，这个脚本没跟上——
+# 实测在真实满血包里跑，直接报「找不到 SKILL.md」退出。注释与现实脱节就是这样发生的。
+if [ -f "${PKG_ROOT}/技能/pitfall-expert/SKILL.md" ]; then
+  SKILL_SRC="${PKG_ROOT}/技能/pitfall-expert"
+elif [ -f "${PKG_ROOT}/SKILL.md" ]; then
   SKILL_SRC="${PKG_ROOT}"
 elif [ -f "${PKG_ROOT}/skills/pitfall-expert/SKILL.md" ]; then
   SKILL_SRC="${PKG_ROOT}/skills/pitfall-expert"
@@ -40,7 +45,7 @@ elif [ -f "${PKG_ROOT}/../skills/pitfall-expert/SKILL.md" ]; then
   PKG_ROOT="$(cd "${PKG_ROOT}/.." && pwd)"
   SKILL_SRC="${PKG_ROOT}/skills/pitfall-expert"
 else
-  fail "找不到 SKILL.md——请保持安装包原始目录结构（install.sh 要与技能文件同目录）"
+  fail "找不到 SKILL.md——包里应该有「技能/pitfall-expert/SKILL.md」；找不到说明解压不完整，请重新解压"
 fi
 LIFE_SRC=""   # v11 不含生活版（当前仓库无此技能；如后续恢复，把目录填回这里）
 NAME="pitfall-expert"
@@ -75,12 +80,26 @@ GLOBAL_BLOCK="${GLOBAL_BLOCK_START}
 ${GLOBAL_BLOCK_END}"
 
 # strip_block：从已有文件里移除旧标记块（幂等的关键：先删后写，重装不会叠加）
+#
+# 2026-12-01 事故：本机 ~/.codex/AGENTS.md 里同时出现了两套规则块——
+# 这个脚本写的 <!-- pitfall-global --> 和另一个脚本写的 【踩坑专家·全局规则】。
+# 根因是每个写入方只删自己那套标记，谁也看不见对方：装一次多一块，装两次就重复。
+# 修法：**认所有已知标记**，不管谁来写的都先清干净，再写自己这一份。
 strip_block() {
   _f="${1}"
   [ -f "${_f}" ] || return 0
+
+  # 标记 1：<!-- pitfall-global:start --> ... <!-- pitfall-global:end -->（本脚本旧版 / ZCode 版）
   if grep -q 'pitfall-global:start' "${_f}" 2>/dev/null; then
     _tmp="$(mktemp)"
     awk '/pitfall-global:start/{skip=1} /pitfall-global:end/{skip=0; next} !skip' "${_f}" > "${_tmp}"
+    mv "${_tmp}" "${_f}"
+  fi
+
+  # 标记 2：【踩坑专家·全局规则】 ... 【踩坑专家·全局规则结束】（WorkBuddy 写入器版）
+  if grep -q '【踩坑专家·全局规则】' "${_f}" 2>/dev/null; then
+    _tmp="$(mktemp)"
+    awk '/【踩坑专家·全局规则】/{skip=1} /【踩坑专家·全局规则结束】/{skip=0; next} !skip' "${_f}" > "${_tmp}"
     mv "${_tmp}" "${_f}"
   fi
 }
@@ -139,7 +158,8 @@ if [ "${1:-}" = "--uninstall" ]; then
     "${HOME_DIR}/Library/Application Support/Doubao/Profile 1/.doubao/agent_mode/workspace/SOUL.md" \
     "${HOME_DIR}/.dsh/profiles/desktop/agent-instructions.md" \
     "${HOME_DIR}/.workbuddy/SOUL.md"; do
-    if [ -f "${_f}" ] && grep -q 'pitfall-global:start' "${_f}" 2>/dev/null; then
+    # 两套标记都要清（见 strip_block 顶部的事故说明）
+    if [ -f "${_f}" ] && grep -q 'pitfall-global:start\|【踩坑专家·全局规则】' "${_f}" 2>/dev/null; then
       backup_file "${_f}"
       strip_block "${_f}"
       say "已从 $(basename "${_f}") 移除踩坑规则块（原文件备份为 .bak-时间戳）"
