@@ -26,7 +26,9 @@
 python3 scripts/dod_check.py <报告.md>
 
 # 坑卡校验（cards/*.yaml，贡献前必跑——引擎严格校验 12 必填字段）
-node -e "const {loadCards}=require('../../engine/src/scanner'); const r=loadCards('../../cards'); console.log(r.cards.length+' cards', r.errors.length? JSON.stringify(r.errors):'✓')"
+# 引擎层级随安装形态不同，命令自带探测（市场包/技能包在 engine/，满血包/开发仓库在 engine/src/）
+node -e "const fs=require('fs'); const P=fs.existsSync('./engine/scanner.js')?'./engine/scanner.js':'./engine/src/scanner.js'; const {loadCards}=require(P); const r=loadCards('./cards'); console.log(r.cards.length+' cards', r.errors.length? JSON.stringify(r.errors):'✓')"
 ```
 
 > 坑卡校验由引擎 `loadCards` 承担（字段完整性 + 枚举值 + S/O/D 类型），dod_check.py 专注报告机检——职责分离，各自测各自的。
+> **引擎压在 `engine/` 一层还是 `engine/src/` 两层，取决于安装形态**——文件不存在时 Node 报 `Cannot find module`，那是路径写错，不是卡库坏了。

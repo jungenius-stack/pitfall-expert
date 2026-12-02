@@ -32,7 +32,8 @@ cards:
     # —— 可选拦截规则（引擎校验结构；门控 gate-core 直接消费，v0.7.8+）——
     # 仅给判定可机器化的坑挂：hard=block 模式下硬阻断（exit 2）；soft=放行但显著警告+日志。
     # patterns 为 JS 正则字符串；缺省 tools=['Bash']（作用于命令文本）；作用于 Write/Edit 写入内容的规则必须显式 tools: [Write]。
-    # 每条 pattern 必须有正反例测试（engine/test/gate-core.test.js 良性语料回归是准入门槛）——误拦一条，用户拆一次门。
+    # 每条 pattern 必须有正反例测试（在开发仓库里是 engine/test/gate-core.test.js，
+    # 良性语料回归是准入门槛）——误拦一条，用户拆一次门。
     intercept:
       - tier: hard              # hard | soft
         tools: [Bash]           # Bash（命令文本）| Write（Write/Edit/MultiEdit/NotebookEdit 的写入内容）
@@ -57,7 +58,9 @@ cards:
 5. **跨域查重门（元坑㉑，2026-10-26 起）**：入库前对新卡跑全库触发词交集比对——命中（与任何既有卡共享 ≥2 个触发词）即强制人工裁决「合并 or 分立」，裁决理由写入卡头注释；脚本只抓词面，标题/描述语义近似仍需人工读一遍全库目录（查重缘由：8 对同义双卡全部漏过无查重的旧流程）：
 
 ```bash
-node -e "const {loadCards}=require('./engine/src/scanner'); const cards=loadCards('./cards').cards; \
+# 引擎层级随安装形态不同（市场包/技能包压平在 engine/，开发仓库在 engine/src/）——
+# 先探测再用，不要写死其中一个（写死会在另一种形态上必然失败）。
+node -e "const fs=require('fs'); const P=fs.existsSync('./engine/scanner.js')?'./engine/scanner.js':'./engine/src/scanner.js'; const {loadCards}=require(P); const cards=loadCards('./cards').cards; \
 const NEW='CODE-046'; const me=cards.find(c=>c.id===NEW); \
 if(!me){console.log('未找到 '+NEW);process.exit(1)} \
 const myT=new Set(me.triggers.map(t=>t.toLowerCase())); let hit=0; \
@@ -70,5 +73,9 @@ console.log(hit?hit+' 张待人工裁决':'词面查重通过（语义近似仍�
 6. 入库前跑校验（不通过不入库）：
 
 ```bash
-node -e "const {loadCards}=require('./engine/src/scanner'); const r=loadCards('./cards'); console.log(r.cards.length+' cards', r.errors.length? JSON.stringify(r.errors):'✓ no errors')"
+node -e "const fs=require('fs'); const P=fs.existsSync('./engine/scanner.js')?'./engine/scanner.js':'./engine/src/scanner.js'; const {loadCards}=require(P); const r=loadCards('./cards'); console.log(r.cards.length+' cards', r.errors.length? JSON.stringify(r.errors):'✓ no errors')"
 ```
+
+**引擎在哪**：不同安装形态的引擎层级不同——`./engine/scanner.js`（技能包/市场包，引擎压平在 `engine/` 一层）或
+`./engine/src/scanner.js`（满血包/开发仓库，未压平）。**上面的命令已经自带探测，不用手改**；
+手写路径时路径错了 Node 报 `Cannot find module`，那不等于卡库有问题。

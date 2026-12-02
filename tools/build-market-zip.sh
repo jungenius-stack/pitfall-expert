@@ -198,6 +198,89 @@ SC_PASS=$(printf '%s\n' "$SC_OUT" | grep -c '^\[PASS\]')
 SC_FAIL=$(printf '%s\n' "$SC_OUT" | grep -c '^\[FAIL\]' || true)
 pass "包内 selfcheck 全过（$SC_PASS 项 PASS / $SC_FAIL 项 FAIL）"
 
+# ── 文档里的路径必须真实存在（2026-12-02 补，平台驳回事故回写）──
+#
+# 事故：市场包审核被驳回，理由是「资产包缺少必需资源：engine/src/scanner
+# （references/card-format.md 引用）」。
+# 根因：市场包为适配平台「只接受两级目录」，引擎被压平成 engine/scanner.js；
+# 而文档里写的是开发仓库的 engine/src/scanner.js。文档与打包结构脱节。
+#
+# ── 文档里的路径必须真实存在（2026-12-02 补，平台驳回事故回写）──
+#
+# 事故：市场包审核被驳回，理由是「资产包缺少必需资源：engine/src/scanner
+# （references/card-format.md 引用）」。
+# 根因：市场包为适配平台「只接受两级目录」，引擎被压平成 engine/scanner.js；
+# 而文档里写的是开发仓库的 engine/src/scanner.js。文档与打包结构脱节。
+#
+# 判据：文档里出现的引擎/资源路径，至少有一种在包里真的存在。
+#
+# 为什么不是「每个字面路径都必须存在」：文档现在写的是**探测式**命令
+# （`const P = fs.existsSync('./engine/scanner.js') ? ... : './engine/src/scanner.js'`），
+# 一条命令同时适配两种安装形态，字面上不可能两个都存在。要求「都齐」会逼着
+# 文档退回写死单一形态——那正是被驳回的原样翻版。
+#
+# 所以判据改成：**候选路径集合里，至少有一个存在**。
+# 平台驳回的写法 `require('./engine/src/scanner')` 是单点硬编码、且不存在 → 必红。
+if command -v python3 >/dev/null 2>&1; then
+  # 用临时脚本文件，不走 heredoc——heredoc 放在 $(...) 命令替换里时，
+  # 内部的反引号会被 shell 二次解析，导致整段语法崩掉（2026-12-02 自己踩的）。
+  PATHDOC_PY="$(mktemp)"
+  cat > "$PATHDOC_PY" <<'PYSCRIPT'
+import os, re, sys
+root = os.path.abspath(sys.argv[1])
+bad = []
+REF = chr(96)  # 反引号，避免在脚本字面里出现时被 shell 看见
+for md in [os.path.join(root,'SKILL.md')] + [os.path.join(root,'references',f) for f in os.listdir(os.path.join(root,'references')) if f.endswith('.md')]:
+    if not os.path.isfile(md): continue
+    txt = open(md, encoding='utf-8', errors='replace').read()
+
+    # 收集候选路径：探测式命令里两个候选只会有一个真的存在，这是设计如此。
+    cands = set()
+    for m in re.finditer(r"require\(\s*(['\"])([.\/][^'\"]*)\1\s*\)", txt):
+        cands.add(m.group(2))
+    for m in re.finditer(r"(['\"])(\.\/[^'\"]*\.(?:js|cjs|mjs|py|sh))(['\"])", txt):
+        cands.add(m.group(2))
+
+    exists = {}
+    for c in cands:
+        target = os.path.normpath(os.path.join(root, c))
+        if not target.startswith(root):
+            bad.append((os.path.basename(md), c, '解析到包外')); continue
+        exists[c] = os.path.isfile(target) or os.path.isfile(target + '.js')
+
+    # 同 basename 的候选算一组：任一存在即通过。
+    groups = {}
+    for c, ok in exists.items():
+        groups.setdefault(os.path.basename(c), []).append(ok)
+    for name, oklist in groups.items():
+        if not any(oklist):
+            for c in [k for k in exists if os.path.basename(k) == name]:
+                bad.append((os.path.basename(md), c, '不存在（同组候选也都不存在）'))
+
+# 资源索引条目（反引号包裹的带斜杠路径）必须存在
+txt = open(os.path.join(root,'SKILL.md'), encoding='utf-8').read()
+for m in re.finditer("^\\s*- " + REF + "([^"+REF+"]+)" + REF, txt, re.M):
+    p = m.group(1)
+    if '<' in p or '/' not in p: continue
+    if not os.path.exists(os.path.normpath(os.path.join(root, p))):
+        bad.append(('SKILL.md', p, '资源索引列出但不存在'))
+if bad:
+    for md, path, resolved in bad:
+        print('  ' + md + ' -> ' + path + ' (' + resolved + ')')
+    sys.exit(1)
+print('OK')
+PYSCRIPT
+  PATHDOC_OUT=$(python3 -I "$PATHDOC_PY" "$V" 2>&1) && PATHDOC_RC=0 || PATHDOC_RC=$?
+  rm -f "$PATHDOC_PY"
+  if [ "$PATHDOC_RC" -ne 0 ]; then
+    printf '%s\n' "$PATHDOC_OUT" >&2
+    fail "文档引用了包内不存在的文件（平台审核会按「内置文件缺失」驳回）"
+  fi
+  pass "文档引用路径全部存在（含探测式候选与资源索引）"
+else
+  warn "无 python3，文档路径门未跑（建议声明）"
+fi
+
 # 报告 DoD 机检样例（三份样例都要过，说明机检脚本随包可用）
 if command -v python3 >/dev/null 2>&1; then
   ( cd "$V" && python3 -I scripts/dod_check.py tests/sample-pass.md >/dev/null 2>&1 ) \
