@@ -156,7 +156,7 @@ The 128 cards split by the `origin` field: **public layer** (115 cards, unmarked
 
 | Domain | Cards | Catches | Honest "cannot" |
 |---|---|---|---|
-| Code / engineering | `code.yaml` | hallucinated completion, flaky-passing-as-stable, weak test suites, irreversible ops, default-behavior traps, type coercion, falsehoods, cascade failures, LLM code-review misjudgment | architecture taste, business-logic correctness, closed-source internals |
+| Code / engineering | `code.yaml` | hallucinated completion, flaky-passing-as-stable, weak test suites, default-behavior traps, type coercion, falsehoods, cascade failures, LLM code-review misjudgment; irreversible ops get a **pre-action reminder only** | architecture taste, business-logic correctness, closed-source internals, **the model's own judgment failing at execution time** |
 | Math | `math.yaml` | circular proofs, converse confusion, induction gaps, unit/sign errors, boundary misses, probability & p-value traps; LLM-era quantitative pitfalls: middle-digit arithmetic collapse, complexity-cliff breakdown, mixed-notation/order-of-magnitude slips, digit-perturbation fragility, un-externalized computation | open conjectures |
 | Agent security | `agent-security.yaml` | MCP supply-chain poisoning, OAuth adapter RCE, indirect prompt injection triad, zero tool-call visibility, sampling reverse control, agent identity/credential abuse | physical isolation, zero-days |
 | Research / decisions | `research-decision.yaml` | "not-found ≠ non-existent" false negatives, unit-of-account mismatches, small-sample claims, rumor-driven analysis, hidden clause layers, advantage misattribution, judge-bias family (stable ≠ correct, judges miss bad answers, self-correction illusion, authority bias) | predicting the future, competitors' plans |
@@ -165,6 +165,43 @@ The 128 cards split by the `origin` field: **public layer** (115 cards, unmarked
 | Strategy | `strategy.yaml` | advice omission bias (no inaction baseline/exit conditions), tone-framing sensitivity, uncalibrated self-reported confidence, automation bias (independent judgment first), game-theoretic opponent assumptions & AI-drafted commitments | real probability forecasting, non-public terms, replacing human accountability |
 
 Card counts live in `cards/` — trust the directory, not this table. What each domain can and cannot catch is maintained in `references/capability.md`.
+
+### ⚠️ What it does NOT protect you from (added 2026-12-03, after a real incident)
+
+**It does not stop the model from losing control at the moment it acts.**
+
+Real case: someone asked their agent to run a project script. The model mis-tracked the working directory,
+read only the first 3 files in that folder, then ran `rm -rf` — wiping the whole workspace, project toolkit
+and documents included. Permissions were wide open, and the model checked nothing: not where it was, not what
+it was deleting, not whether it could be undone.
+
+**This skill cannot prevent that.** The reason is structural:
+
+| What you'd want | What it can actually do |
+|---|---|
+| Stop the model from making this mistake | Can't. The card library is a pre-task scan of *known* pitfalls; when the model's judgment fails in that second, no prompt stops it |
+| Block the dangerous command | Only matches the command **text** (`rm -rf` etc.). It cannot see which directory you're standing in, or what's inside it |
+| Bring the files back | Not at all. No recycle bin, no interception of your delete |
+
+**To guard against this class of incident, add three things outside this skill:**
+
+1. **Make deletion recoverable** — wrap `rm` so it moves files to a trash folder instead of deleting them.
+2. **Turn on snapshots** — Time Machine, directory-level snapshots, or frequent git commits.
+3. **Restrict permissions at the client level** — depends on whether your agent supports it (see below).
+
+### Where the gate works, and where it doesn't
+
+The skill ships `hooks/` (command gating), but **not every client supports hooks**:
+
+| Client | Gate works? |
+|---|---|
+| Claude Code | Yes — PreToolUse hooks, blocks once registered |
+| DeepSeek Harness | Yes (via `dsh-plugin/`) |
+| **ZCode / most GUI agents** | **No hook mechanism** — the gate cannot be installed, so there is none |
+| WorkBuddy / Doubao / Qoder / Codex | Skill only (`SKILL.md`); they do not execute shell from `hooks/` |
+
+**On clients without hook support, this skill can only give pre-task advice — it cannot intercept at execution time.**
+Check which column your client falls in before installing; don't assume installing means protection.
 
 ## Battle record
 

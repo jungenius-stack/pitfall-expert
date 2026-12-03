@@ -37,6 +37,26 @@ const P = fs.existsSync('./engine/scanner.js')
 - `card-format.md` 提到的 `engine/test/gate-core.test.js` 只存在于开发仓库
   → 加上「在开发仓库里是」的限定。
 
+### 诚实边界：它不防模型失控（同日补，起因是一次真实事故）
+
+有人用 agent 跑项目脚本，模型切错目录、只读了 3 个文件就 `rm -rf`，
+把整个工作区（工具包 + 文档资产）删了。权限全开，模型零校验。
+
+之前的 README「能防」表里写着「不可逆操作」——**这句话给了错误的安全感**。
+改成「不可逆操作只做**事前提醒**」，并把「模型在执行那一刻自己判断失效」
+明确写进「不能防」栏。三处同改：`README.md`、`README.zh-CN.md`、`references/capability.md`。
+
+新增两段公开声明：
+
+1. **它不防什么**：不能阻止模型犯错、只认命令文本（看不见你在哪个目录）、
+   不提供任何恢复能力。要防这类事故需另配三样：删除可恢复（挪进回收站而非真删）、
+   快照、客户端层收权限。
+2. **门控在哪能用**：Claude Code 支持 PreToolUse；DeepSeek Harness 走 dsh-plugin；
+   **ZCode 及多数 GUI agent 没有 hook 机制**（装了等于没有）；
+   WorkBuddy / 豆包 / Qoder / Codex 只读 SKILL.md，不执行 hooks/ 里的 shell。
+
+**用户裁决：不扩张到防护层。** 本技能保持「事前建议」定位，不做回收站、不改用户的删除动作。代价是这次事故这类场景仍然防不住——这一条已写进公开文档，不再让用户误判。
+
 ### 新增一道构建门（防同族问题再犯）
 
 `build-market-zip.sh` 增加「文档引用路径」检查：把 `SKILL.md` 与 `references/*.md` 里
