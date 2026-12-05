@@ -35,6 +35,51 @@ $HOME/.workbuddy-ai/skills
 $HOME/.agnes/skills
 $HOME/Library/Application Support/Doubao/Profile 1/.doubao/agent_mode/workspace/.user_skills"
 
+# ── 自动发现（2026-12-05 补，修「写死清单漏端」）──
+#
+# 事故：用户问「我电脑上所有 agent 都是最新的吗」，一查发现三处漏装——
+#   ~/.qoder/skills（0.8.32）、~/.qoder-cn/skills（0.8.3）、
+#   豆包 Default profile 的 .user_skills（0.8.2，旧了 31 个版本）。
+# 根因：上面那份清单是写死的，新装的客户端、新的豆包 profile 一律覆盖不到。
+# 这正是元坑⑲「两处硬编码 = 两个漂移面」：清单涨一次就要人记得改脚本。
+#
+# 现在改成双轨：已知端（上面那份，含特殊路径）+ 自动发现（下面这段）。
+# 发现的判据是**该客户端的家目录存在且有 skills 子目录**——不猜客户端名，
+# 只认「这个目录看起来是个技能落点」。
+#
+# 排除：备份目录、仓库自身、以及 .skills（豆包官方区，云端对账会整删，不该写）。
+DISCOVERED=""
+for parent in "$HOME/.qoder" "$HOME/.qoder-cn" "$HOME/.codex" "$HOME/.dsh" \
+              "$HOME/.workbuddy" "$HOME/.workbuddy-ai" "$HOME/.agents" "$HOME/.claude" \
+              "$HOME/.agnes" "$HOME/.cursor" "$HOME/.windsurf" "$HOME/.continue"; do
+  [ -d "$parent/skills" ] && DISCOVERED="$DISCOVERED$parent/skills
+"
+done
+# 豆包的每个 profile 都可能有独立的 .user_skills（Default / Profile 1 / Profile 3 …）
+for prof in "$HOME/Library/Application Support/Doubao"/*/; do
+  [ -d "${prof}.doubao/agent_mode/workspace/.user_skills" ] \
+    && DISCOVERED="$DISCOVERED${prof}.doubao/agent_mode/workspace/.user_skills
+"
+done
+
+# 合并去重：已知端优先，自动发现补漏
+#
+# 必须临时把 IFS 改成换行——豆包路径含空格（"Application Support/Doubao/Profile 1/…"），
+# 用默认 IFS（空格/制表/换行）会让 `for d in $DISCOVERED` 把一个路径拆成三段，
+# 然后 mkdir 去建 "/Users/m1/Library/Application" 这种半截目录（2026-12-05 实测踩到）。
+OLD_IFS_D="$IFS"
+IFS='
+'
+for d in $DISCOVERED; do
+  [ -n "$d" ] || continue
+  case " $TARGET_SKILL_DIRS " in
+    *" $d "*) : ;;                                    # 已知端里已有，跳过
+    *) TARGET_SKILL_DIRS="$TARGET_SKILL_DIRS
+$d" ;;
+  esac
+done
+IFS="$OLD_IFS_D"
+
 fail() { printf '同步失败：%s\n' "$*" >&2; exit 1; }
 
 [ -f "$SKILL_SRC/SKILL.md" ] || fail "真源缺失 $SKILL_SRC/SKILL.md（请在仓库根目录运行）"
