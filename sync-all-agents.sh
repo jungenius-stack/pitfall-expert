@@ -180,7 +180,7 @@ sync_one() {
     # 备份的目的是保住用户对技能文本的本地改动，不是保引擎。
     if ! { mkdir -p "$bdir" && cp -R "$target" "$bdir/$NAME" 2>/dev/null \
            && rm -rf "$bdir/$NAME/engine"; } 2>/dev/null; then
-      fail "留档失败，未覆盖 $target；请人工检查 $BACKUP_ROOT"
+      fail "留档失败，未覆盖 ${target}；请人工检查 $BACKUP_ROOT"
     fi
   fi
   mkdir -p "$skills_dir" || fail "无法创建 $skills_dir"

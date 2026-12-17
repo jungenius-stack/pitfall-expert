@@ -2,7 +2,7 @@
 """dod_check.py — 踩坑报告 DoD 机检（纯标准库）。
 
 用法：
-  python3 dod_check.py <报告.md>            # 机检报告六条结构项
+  python3 dod_check.py <报告.md>            # 机检报告结构项（逐条检查，不固定条数）
 
 坑卡校验（cards/*.yaml）由引擎 loadCards 承担，见 references/card-format.md——职责分离。
 机检只能证明「结构完整」，不能证明「内容真实」——证据链真伪仍需人工抽查（见 references/dod.md）。
@@ -16,9 +16,10 @@ FAIL = "❌ FAIL"
 
 # ---------- 报告 DoD 机检 ----------
 
-def section(text: str, num: int) -> str | None:
-    """提取 '## N. ' 开头的节内容（到下一个 ## 或文末）。标题行用 [^\n]* 约束，防 re.S 吞行。"""
-    m = re.search(rf"^##\s*{num}\.?[^\n]*\n(.*?)(?=^##\s|\Z)", text, re.M | re.S)
+def section(text, num):
+    """提取 '## N. ' 开头的节内容（到下一个 ## 或文末）。标题行用 [^\n]* 约束，防 re.S 吞行。
+    节号后面必须是行尾、句点或非数字字符——防 `## 1` 误命中 `## 10`（2026-12-13 修）。"""
+    m = re.search(rf"^##\s*{num}(?![0-9])\.?[^\n]*\n(.*?)(?=^##\s|\Z)", text, re.M | re.S)
     return m.group(1).strip() if m else None
 
 
@@ -66,30 +67,51 @@ def check_report(path: Path) -> int:
              "未找到 '坑卡扫描 … N/N' 行，或 N<N（抽样跳过）")
 
     # 4. 阻断级条目：查了没有 / 怎么验 / 输了多惨（2026-11-30：认语义不认 emoji 标题）
+    #    2026-12-13 修两处：
+    #      a) 「判定表 + 执行结果」这两个词模板里根本没有，照模板填必挂 4b。
+    #         改成认模板里真实出现的写法：先说「什么结果算成立/算不成立」，再说实际跑没跑、结果是什么。
+    #         同时保留旧写法（含「判定表」「执行结果」）和更白话的等价说法。
+    #      b) 🟠「埋着的雷」区块原来被算进「阻断级」——它和🔴「动手前必须处理」是两回事，模板要求分开写。
+    #         现在按 🔴 与 🟡/🟠/🐘/🐺/⚪ 切块，只有 🔴 区算阻断级。
     sec2 = section(text, 2)
     pit_count = taint_count = verifier_count = asym_count = 0
     if sec2:
-        tiger_zone = re.split(r"^###?\s*[🟡🐘🐺]", sec2, maxsplit=1, flags=re.M)[0]
+        # 阻断区 = 🔴 之后、下一个同级或更高的小标题之前
+        m_block = re.search(r"^#{3,4}\s*[^\n]*🔴[^\n]*\n(.*?)(?=^#{1,4}\s|\Z)", sec2, re.M | re.S)
+        tiger_zone = m_block.group(1) if m_block else ""
         pit_count = len(re.findall(r"[-*]\s*\*\*坑\*\*", tiger_zone))
         for block in re.split(r"(?=^[-*]\s*\*\*坑\*\*)", tiger_zone, flags=re.M):
             if block.startswith(("- **坑**", "* **坑**")) or "**坑**" in block.split("\n", 1)[0]:
-                # 2026-11-30：三个锚点从「三态/验证器/不对称性」（内部词）改成
-                # 「查了没有 / 怎么验 / 输了会多惨」（模板里用户看到的就是这三个词）。
-                # 同时兼容旧报告：老写法 '三态：' / '验证器（M13）' / '不对称性' 也算。
+                # 三个锚点：查了没有 / 怎么验 / 输了会多惨（模板里用户看到的就是这三个词）
                 has_query = bool(re.search(r"(?:查了没有|三态)\*{0,2}[:：]\s*[✅✓❓?]", block))
                 if has_query:
                     taint_count += 1
-                if has_query and re.search(r"怎么验|验证器", block) and "判定表" in block and "执行结果" in block:
+                # 「怎么验」这一段必须同时给出：判定标准（什么算成立/不成立）+ 实际结果（跑了没有、结果是什么）
+                has_how = bool(re.search(r"怎么验|验证器|判定表", block))
+                has_judge = bool(re.search(r"判定表|什么结果算|算成立|算不成立|判不出来|成立\s*[⇒→]|不成立\s*[⇒→]", block))
+                has_result = bool(re.search(r"执行结果|实际跑|已跑|未执行|没跑|跑了", block))
+                if has_query and has_how and has_judge and has_result:
                     verifier_count += 1
-                if has_query and re.search(r"输了会多惨|不对称性", block):
+                if has_query and re.search(r"输了会多惨|不对称性|最坏", block):
                     asym_count += 1
-    item(4, f"阻断级条目写清了「查了没有」（{taint_count}/{pit_count}）", pit_count == taint_count,
-         "存在缺少 '查了没有：✅/❓' 行的阻断级坑条目")
-    item("4b", f"每条都给了「怎么验」+ 判定表 + 结果（{verifier_count}/{pit_count}）",
-         pit_count == verifier_count,
-         "存在缺 怎么验/判定表/执行结果 的阻断级坑条目")
-    item("4c", f"每条都写了「输了会多惨」（{asym_count}/{pit_count}）", pit_count == asym_count,
-         "存在缺 '输了会多惨' 行的阻断级坑条目（深审档必填）")
+
+    # 2026-12-13 修空集漏洞：pit_count == 0 时不能白拿分。
+    # 没有任何阻断级条目本身是合法的（这次真没发现），但报告必须**显式写明**「本次无阻断级条目」+ 依据，
+    # 否则一份三行空壳报告也能全绿——那会让机检从结构闸门退化成格式表演。
+    if not is_t0 and pit_count == 0:
+        explicit_none = bool(re.search(r"(本次|这次|本轮)[^。\n]{0,12}无[^。\n]{0,8}(阻断|动手前必须处理)", text))
+        item(4, "阻断级条目：本次确实没有，且写明了依据", explicit_none,
+             "没有阻断级条目时必须显式写「本次无阻断级条目」并给依据；空着不算合格")
+        item("4b", "「怎么验」检查（无阻断级条目，跳过）", explicit_none, "同上")
+        item("4c", "「输了会多惨」检查（无阻断级条目，跳过）", explicit_none, "同上")
+    else:
+        item(4, f"阻断级条目写清了「查了没有」（{taint_count}/{pit_count}）", pit_count == taint_count and (pit_count > 0 or is_t0),
+             "存在缺少 '查了没有：✅/❓' 行的阻断级坑条目")
+        item("4b", f"每条阻断级都给了判定标准和实际结果（{verifier_count}/{pit_count}）",
+             pit_count == verifier_count and (pit_count > 0 or is_t0),
+             "存在缺「什么算成立/不成立」或「实际跑了没有、结果是什么」的阻断级坑条目")
+        item("4c", f"每条都写了「输了会多惨」（{asym_count}/{pit_count}）", pit_count == asym_count and (pit_count > 0 or is_t0),
+             "存在缺 '输了会多惨' 行的阻断级坑条目（深审档必填）")
 
     # 5. 披露：T1/T2 要求 ## 3 与 ## 4 节存在；快速过一遍改为检查三种状态标记齐备
     if is_t0:
@@ -122,7 +144,7 @@ def check_report(path: Path) -> int:
         item(6, "第6节 这次要回写什么", sec6 is not None, "缺 ## 6 节")
 
     ok = not failures
-    print(f"\n{'✅ DoD 机检通过（六条结构项全过）' if ok else '❌ DoD 机检未通过：条目 ' + ','.join(map(str, failures))}")
+    print(f"\n{'✅ DoD 机检通过（结构项全过）' if ok else '❌ DoD 机检未通过：条目 ' + ','.join(map(str, failures))}")
     print("提示：机检只证结构完整，内容真实（证据链真伪/补验动作可执行性）仍需抽查。")
     return 0 if ok else 1
 

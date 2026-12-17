@@ -298,7 +298,7 @@ function buildReport(r) {
   if (en) {
     // 卡正文仍为中文；英文对照必须同时说明证据标签与任务验证的区别。
     L.push('');
-    L.push('> **Read this in English**: the card library (128 cards) is originally written in Chinese, so card bodies below stay in Chinese. Structure — `✅ 已查证区` = **verified for this task** (empty: this engine does not execute verifiers); `❓ 未验证区` = **unverified candidates**, including cards labeled backed_by_context; `🚫 盲区` = **declared blind spots**; `验证器清单` = **verifier list** (proposed checks, not executed here). Source links and evidence labels are library metadata, not sources inspected during this scan or proof that a pitfall applies. Field labels: 任务=task, 领域判定=domain routing, 扫描范围=cards scanned, 症状信号=symptom, 规避动作=mitigation, 卡库置信度=library confidence, 为什么列给你=why this card is listed (word match only, not proof it applies).');
+    L.push('> **Read this in English**: the card library (129 cards) is originally written in Chinese, so card bodies below stay in Chinese. Structure — `✅ 已查证区` = **verified for this task** (empty: this engine does not execute verifiers); `❓ 未验证区` = **unverified candidates**, including cards labeled backed_by_context; `🚫 盲区` = **declared blind spots**; `验证器清单` = **verifier list** (proposed checks, not executed here). Source links and evidence labels are library metadata, not sources inspected during this scan or proof that a pitfall applies. Field labels: 任务=task, 领域判定=domain routing, 扫描范围=cards scanned, 症状信号=symptom, 规避动作=mitigation, 卡库置信度=library confidence, 为什么列给你=why this card is listed (word match only, not proof it applies).');
   }
   L.push('');
   // 票据只出现在末尾「这次怎么算出来的」那一块——一份报告只能有一个「- 运行票据：」行，
@@ -594,7 +594,7 @@ function buildReport(r) {
   // 用户不需要在开头读这串记号；验票工具在全文里找它，位置无关。
   L.push(`- 任务：⟦TASK⟧${r.task}⟦/TASK⟧`);
   L.push(`- 领域判定：${r.domain ? (DOMAINS[r.domain] || r.domain) : '没判出来'}（把握：${r.domainConfidence}${r.domainBasis ? '；' + r.domainBasis : ''}）`);
-  // 说出这个数字是什么（pstack explain-the-number）：128 是什么、波动在哪、限制是什么
+  // 说出这个数字是什么（pstack explain-the-number）：129 是什么、波动在哪、限制是什么
   L.push(`- 扫了多少：本地卡库 ${r.cardsLoaded} 张，全部过了一遍（${coverageLine(r.coverage)}）。` +
     `这个数只跟你装的是哪个版本的卡库有关，和任务难度无关；**它证明「扫过」，不证明「扫到了」**`);
   L.push('- 扫描方式：拿你这句话去卡库里找字面对得上的条目（只看字面，不做语义推理，也不跑任何检查）');

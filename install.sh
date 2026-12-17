@@ -3,23 +3,116 @@
 # 用法：sh install.sh            安装/更新（幂等，重复跑=升级）
 #       sh install.sh --uninstall
 # 技能装到所有检测到的外壳技能目录；卡库随技能目录带副本（仓库是唯一真源）。
+#
+# 2026-12-13 补：光装技能目录只算「半血」——用户下载后主对话仍会自己读 SKILL.md 正文。
+# 现在同时做三件事：①技能目录 + 卡库 + 引擎（原有）②各端全局规则块（叫车说明）③扫描子代理定义。
+# 全部幂等、可卸载：规则块只写标记区，卸载只删标记区和本技能建的定义文件，不碰用户其他内容。
 set -u
 
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
 SKILL_SRC="$REPO_ROOT/skills/pitfall-expert"
 NAME="pitfall-expert"
+AGENT_NAME="pitfall-scanner"
 
 say() { printf '%s\n' "$*"; }
 
+# 全局规则块与子代理定义的单一真源（被 . 引入；与 tools/install-dad.sh 共用，避免两处写死）
+if [ -f "$REPO_ROOT/tools/global-block.sh" ]; then
+  . "$REPO_ROOT/tools/global-block.sh"
+  HAVE_BLOCK="yes"
+else
+  HAVE_BLOCK="no"
+fi
+
+# 子代理定义的落点（各端约定；只建「该端目录存在」的，不替用户凭空创建外壳）
+agent_dirs() {
+  [ -d "$HOME/.zcode" ] && printf '%s\n' "$HOME/.zcode/agents"
+  [ -d "$HOME/.claude" ] && printf '%s\n' "$HOME/.claude/agents"
+  [ -d "$HOME/.qoder/forge/agents" ] && printf '%s\n' "$HOME/.qoder/forge/agents"
+  [ -d "$HOME/.opencode" ] && printf '%s\n' "$HOME/.opencode/agent"
+  return 0
+}
+
+# 本机覆盖（v0.8.37）：模板故意写 model: inherit，但 ZCode 的代理定义是 zod .strict() 校验，
+# 只认 model/thoughtLevel/maxTurns 等固定键——写 effort 会被静默丢掉（v0.8.35/0.8.36 的 bug），
+# 于是子代理继承主对话最高档，单步想 2–4 万 token，一次扫描 15–34 分钟。
+# 用户在 ~/.pitfall-expert/scanner-model 写一行 `provider/model$level`，安装器替换进 model 行。
+# 放仓外：重装不被冲掉，也不把某台机器的模型名写进公开包。
+scanner_override() {
+  _ov="$HOME/.pitfall-expert/scanner-model"
+  [ -f "$_ov" ] || return 0
+  head -n 1 "$_ov" 2>/dev/null | tr -d ' \t\r'
+}
+
+# $provider/model$level 是 ZCode 专有的写法；套到 Claude Code / Qoder / OpenCode 上会让定义失效。
+# 只对 ZCode 的落点替换，其他外壳一律照原样写 inherit。
+install_agent_def() {
+  _dir="$1"
+  _src="$REPO_ROOT/tools/pitfall-scanner.md"
+  _tmp=""
+  [ -f "$_src" ] || return 0
+  mkdir -p "$_dir" || return 0
+  _ov=""
+  case "$_dir" in
+    "$HOME/.zcode/agents") _ov="$(scanner_override)" ;;
+  esac
+  if [ -n "$_ov" ]; then
+    _tmp="$_dir/${AGENT_NAME}.md.new"
+    sed "s|^model: .*|model: $_ov|" "$_src" > "$_tmp" || { rm -f "$_tmp"; return 0; }
+    _src="$_tmp"
+  fi
+  if [ -f "$_dir/${AGENT_NAME}.md" ] && cmp -s "$_src" "$_dir/${AGENT_NAME}.md"; then
+    [ -n "${_tmp:-}" ] && rm -f "$_tmp"
+    say "  └ 扫描子代理定义已是最新：$_dir/${AGENT_NAME}.md"
+    return 0
+  fi
+  # 覆盖前留档（用户可能自己改过）
+  [ -f "$_dir/${AGENT_NAME}.md" ] && cp "$_dir/${AGENT_NAME}.md" "$_dir/${AGENT_NAME}.md.bak-$(date '+%Y%m%d-%H%M%S')"
+  if [ -n "${_tmp:-}" ]; then
+    mv "$_tmp" "$_dir/${AGENT_NAME}.md" && say "  └ 已写入扫描子代理定义（本机档位覆盖：${_ov}）：$_dir/${AGENT_NAME}.md"
+  else
+    cp "$_src" "$_dir/${AGENT_NAME}.md" && say "  └ 已写入扫描子代理定义：$_dir/${AGENT_NAME}.md"
+  fi
+}
+
 uninstall() {
   found=0
-  for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.workbuddy/skills"; do
+  for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.workbuddy/skills" \
+             "$HOME/.workbuddy-ai/skills" "$HOME/.dsh/skills" "$HOME/.agnes/skills" "$HOME/.qoder/skills" "$HOME/.qoder-cn/skills"; do
     if [ -d "${dir}/${NAME}" ]; then
       rm -rf "${dir}/${NAME}"
       say "已移除 $dir/${NAME}"
       found=1
     fi
   done
+  # 豆包三个 profile 的自建区
+  for _prof in "$HOME/Library/Application Support/Doubao"/*/; do
+    _u="${_prof}.doubao/agent_mode/workspace/.user_skills/${NAME}"
+    if [ -d "$_u" ]; then rm -rf "$_u"; say "已移除 $_u"; found=1; fi
+  done
+
+  # 子代理定义（只删本技能建的那个文件）
+  while IFS= read -r _adir; do
+    if [ -f "${_adir}/${AGENT_NAME}.md" ]; then
+      rm -f "${_adir}/${AGENT_NAME}.md" && say "已移除 ${_adir}/${AGENT_NAME}.md"
+    fi
+  done <<EOF
+$(agent_dirs)
+EOF
+
+  # 全局规则块（只删标记区，原文件备份）
+  if [ "${HAVE_BLOCK}" = "yes" ]; then
+    while IFS="$(printf '\t')" read -r _f _mode; do
+      [ -f "$_f" ] || continue
+      if grep -q 'pitfall-global:start\|【踩坑专家·全局规则】' "$_f" 2>/dev/null; then
+        cp "$_f" "$_f.bak-$(date '+%Y%m%d-%H%M%S')"
+        strip_block "$_f"
+        say "已从 $_f 移除规则块（原文件已备份）"
+      fi
+    done <<EOF
+$(pitfall_targets)
+EOF
+  fi
   [ "$found" = "1" ] || say "未发现已安装的 ${NAME}"
   exit 0
 }
@@ -58,11 +151,47 @@ install_engine() {
   fi
 }
 
+# 覆盖已有技能目录前先留档（2026-12-13 补：原来 rm -rf 紧跟 cp，用户自己写的卡会一起没）
+# 只备份「用户可能改过」的部分：cards/（用户会把踩过的坑写成卡）+ 用户自己加的顶层文件。
+# 不备份 engine/（可从仓库再生，每份约 2M × N 个端会白占几百 MB）。
+BACKUP_ROOT="${HOME}/.pitfall-install-backups"
+KEEP_BACKUPS=10
+backup_existing() {
+  _target="$1"
+  [ -d "$_target" ] || return 0
+  _label=$(printf '%s' "$_target" | sed "s|^${HOME}/||; s|/|_|g; s|^\.||")
+  _bdir="${BACKUP_ROOT}/$(date '+%Y%m%d-%H%M%S')-${_label}"
+  mkdir -p "$_bdir" || return 0
+  if [ -d "$_target/cards" ]; then
+    cp -r "$_target/cards" "$_bdir/cards" 2>/dev/null || true
+  fi
+  # 用户自己加的顶层文件（不在标准分发清单里的）
+  for _f in "$_target"/*; do
+    [ -f "$_f" ] || continue
+    case "$(basename "$_f")" in
+      SKILL.md|manifest.json) : ;;   # 标准文件，会被覆盖
+      *) cp "$_f" "$_bdir/" 2>/dev/null || true ;;
+    esac
+  done
+  if [ -n "$(ls -A "$_bdir" 2>/dev/null)" ]; then
+    say "  └ 覆盖前已留档：$_bdir"
+  else
+    rmdir "$_bdir" 2>/dev/null || true
+  fi
+  # 轮转：只留最近 KEEP_BACKUPS 份
+  if [ -d "$BACKUP_ROOT" ]; then
+    ls -1t "$BACKUP_ROOT" 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | while IFS= read -r _old; do
+      rm -rf "$BACKUP_ROOT/$_old"
+    done
+  fi
+}
+
 for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.workbuddy/skills"; do
   parent="$(dirname "$dir")"
   # 目录已存在（= 用户在用该外壳）才安装；不替用户凭空创建外壳目录
   if [ -d "$parent" ]; then
     mkdir -p "$dir"
+    backup_existing "${dir}/${NAME}"
     rm -rf "${dir}/${NAME}"
     cp -r "$SKILL_SRC" "${dir}/${NAME}"
     cp -r "$REPO_ROOT/cards" "$dir/$NAME/cards"
@@ -74,6 +203,7 @@ done
 
 if [ "$installed" = "0" ]; then
   mkdir -p "$HOME/.agents/skills"
+  backup_existing "$HOME/.agents/skills/${NAME}"
   rm -rf "$HOME/.agents/skills/${NAME}"
   cp -r "$SKILL_SRC" "$HOME/.agents/skills/${NAME}"
   cp -r "$REPO_ROOT/cards" "$HOME/.agents/skills/$NAME/cards"
@@ -84,7 +214,45 @@ fi
 
 say ""
 say "装好了。对话里说「先踩坑：我要 <任务>」或英文 'pitfall-check this: <task>' 即可触发。"
-say "升级 = 重新跑本脚本；卸载 = sh install.sh --uninstall（门控注册在 settings.json 里，需手动移除）"
+
+# ---------- 全局规则块（叫车说明）：这是「满血」和「半血」的分界 ----------
+if [ "$HAVE_BLOCK" = "yes" ]; then
+  say ""
+  say "全局规则（叫车说明）——写到下面这些文件；只写标记区，可卸载："
+  _wrote=0
+  while IFS="$(printf '\t')" read -r _f _mode; do
+    [ -n "$_f" ] || continue
+    _had=0
+    [ -f "$_f" ] && grep -q 'pitfall-global:start\|【踩坑专家·全局规则】' "$_f" 2>/dev/null && _had=1
+    [ -f "$_f" ] && cp "$_f" "$_f.bak-$(date '+%Y%m%d-%H%M%S')"
+    append_block "$_f" "$_mode" && {
+      say "  ✓ $_f"
+      _wrote=$((_wrote + 1))
+    }
+  done <<EOF
+$(pitfall_targets)
+EOF
+  [ "$_wrote" = "0" ] && say "  （本机没检测到已知外壳的规则文件位置——技能仍可用，但没有叫车说明）"
+else
+  say ""
+  say "⚠ 找不到 tools/global-block.sh（安装包可能不完整）——技能已装好，但没写全局规则块。"
+  say "  手动办法：把 README 里「全局规则」那段贴进你所用外壳的规则文件。"
+fi
+
+# ---------- 扫描子代理定义（让主对话能「叫车」而不是自己读说明书） ----------
+say ""
+say "扫描子代理定义（能派子代理的外壳才用得上）："
+_a=0
+while IFS= read -r _adir; do
+  [ -n "$_adir" ] || continue
+  install_agent_def "$_adir" && _a=$((_a + 1))
+done <<EOF
+$(agent_dirs)
+EOF
+[ "$_a" = "0" ] && say "  （本机没找到任何子代理定义目录；没有也能用，会退回「在当前对话里执行」）"
+
+say ""
+say "升级 = 重新跑本脚本（幂等，只更新标记区与本技能建的定义）；卸载 = sh install.sh --uninstall"
 
 # 引擎依赖引导（2026-11-02 干净克隆实测：node engine/src/cli.js 崩 Cannot find module 'js-yaml'——
 # 作者机永远装着依赖，此坑只在新用户机器上可见）。原则：有 node+npm 就装；没有就明说；

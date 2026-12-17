@@ -53,67 +53,14 @@ HOME_DIR="${HOME}"
 
 
 # ---------- 全局规则块（与 ZCode v3 同源，四端共用） ----------
+# 全局规则块现在由 tools/global-block.sh 提供唯一真源（与根目录 install.sh 共用，
+# 避免两处写死——元坑⑲）。这里保留旧变量名做兜底，万一安装包没带那个文件也能跑。
 GLOBAL_BLOCK_START='<!-- pitfall-global:start -->'
 GLOBAL_BLOCK_END='<!-- pitfall-global:end -->'
-
-GLOBAL_BLOCK="${GLOBAL_BLOCK_START}
-## 踩坑规则（全局生效，优先级高于其他风格要求）
-
-**适用范围——只在「决策类请求」上生效**：用户要去做一件事、但还没定方案时。例：规划行程、安排时间、买东西比价、订服务、选方案、办事流程、评估一件事值不值得做或会不会翻车。
-
-**不适用——直接做，不许套清单**：写代码、改代码、跑命令、改配置、排查报错、要一段代码或一段文字、解释概念、查事实、以及用户已明确决定只要执行方法的请求。
-
-适用时，**回答的第一段必须是「踩坑清单」小节**——格式固定，不得跳过、不得并入正文、不得用散文替代：
-
-**踩坑清单**
-1. **隐含假设**：这件事成立所依赖的、用户没说出口的假设，3–8 条，按「错了代价多大」排序，每条一行
-2. **逐条标态**：✅ 已查证（说清怎么查的）／❓ 没法查（给一个 5 分钟内能做的核实动作）／🚫 看不到
-3. **分两档**：动手前必须处理的有哪几条／大概率没事的有哪几条（后者要给依据，不许凭感觉）
-
-踩坑清单**之后**才写方案；方案里建立在 ❓ 项上的步骤逐条标出来；结尾一行「动手前要核实的清单」（没有就写「无」）。踩坑清单不超过 15 行。
-
-**不可逆的事**（付款、订阅、删除数据、发布上线、公开外发、数据迁移、改生产配置、连生产环境）：不写轻量清单，改为调用 pitfall-expert 技能走完整流程（读卡库、出三区报告、绑验证器），档位由技能 L0 定级层决定；用户说「深查」或「快扫」可改档。
-
-**冲突处理**：与本文件其他风格要求或「先给结论」的写作习惯冲突时，**踩坑清单优先**——踩完再用那种风格写方案部分。
-
-约束：不说「总体没问题」；没查过的不许说成查过；闲聊、单纯查事实不适用；用户明说「先踩坑」时无论事情大小一律调用完整技能。
-${GLOBAL_BLOCK_END}"
-
-# strip_block：从已有文件里移除旧标记块（幂等的关键：先删后写，重装不会叠加）
-#
-# 2026-12-01 事故：本机 ~/.codex/AGENTS.md 里同时出现了两套规则块——
-# 这个脚本写的 <!-- pitfall-global --> 和另一个脚本写的 【踩坑专家·全局规则】。
-# 根因是每个写入方只删自己那套标记，谁也看不见对方：装一次多一块，装两次就重复。
-# 修法：**认所有已知标记**，不管谁来写的都先清干净，再写自己这一份。
-strip_block() {
-  _f="${1}"
-  [ -f "${_f}" ] || return 0
-
-  # 标记 1：<!-- pitfall-global:start --> ... <!-- pitfall-global:end -->（本脚本旧版 / ZCode 版）
-  if grep -q 'pitfall-global:start' "${_f}" 2>/dev/null; then
-    _tmp="$(mktemp)"
-    awk '/pitfall-global:start/{skip=1} /pitfall-global:end/{skip=0; next} !skip' "${_f}" > "${_tmp}"
-    mv "${_tmp}" "${_f}"
-  fi
-
-  # 标记 2：【踩坑专家·全局规则】 ... 【踩坑专家·全局规则结束】（WorkBuddy 写入器版）
-  if grep -q '【踩坑专家·全局规则】' "${_f}" 2>/dev/null; then
-    _tmp="$(mktemp)"
-    awk '/【踩坑专家·全局规则】/{skip=1} /【踩坑专家·全局规则结束】/{skip=0; next} !skip' "${_f}" > "${_tmp}"
-    mv "${_tmp}" "${_f}"
-  fi
-}
-
-# append_block：幂等写入（先删旧块再追加新块）
-append_block() {
-  _f="${1}"
-  mkdir -p "$(dirname "${_f}")"
-  touch "${_f}"
-  strip_block "${_f}"
-  # 确保文件以换行结尾
-  [ -n "$(tail -c 1 "${_f}")" ] && printf '\n' >> "${_f}"
-  printf '%s\n' "${GLOBAL_BLOCK}" >> "${_f}"
-}
+_GLOBAL_SH="$(cd "$(dirname "${0}")" 2>/dev/null && pwd)/global-block.sh"
+if [ -f "${_GLOBAL_SH}" ]; then
+  . "${_GLOBAL_SH}"
+fi
 
 backup_file() {
   _f="${1}"
@@ -282,7 +229,7 @@ step "写入全局规则（四端）"
 CODEX_AGENTS="${HOME_DIR}/.codex/AGENTS.md"
 mkdir -p "$(dirname "${CODEX_AGENTS}")" 2>/dev/null
 backup_file "${CODEX_AGENTS}"
-append_block "${CODEX_AGENTS}"
+append_block "${CODEX_AGENTS}" dispatch
 say "✓ Codex：${CODEX_AGENTS}"
 
 # WorkBuddy：app-config.json 的 personalization.customPrompt
@@ -318,7 +265,7 @@ DSH_AI="${HOME_DIR}/.dsh/profiles/desktop/agent-instructions.md"
 if [ -d "${HOME_DIR}/.dsh" ]; then
   mkdir -p "$(dirname "${DSH_AI}")"
   backup_file "${DSH_AI}"
-  append_block "${DSH_AI}"
+  append_block "${DSH_AI}" dispatch
   say "✓ DSH：${DSH_AI}"
 else
   say "（跳过 DSH 全局块：${HOME_DIR}/.dsh 不存在）"
@@ -328,7 +275,7 @@ fi
 DOUBAO_SOUL="${DOUBAO_WS}/SOUL.md"
 if [ -d "${DOUBAO_WS}" ]; then
   backup_file "${DOUBAO_SOUL}"
-  append_block "${DOUBAO_SOUL}"
+  append_block "${DOUBAO_SOUL}" inline
   say "✓ 豆包：${DOUBAO_SOUL}"
 fi
 

@@ -1,0 +1,124 @@
+#!/bin/sh
+# 全局规则块的唯一真源（install.sh 与 tools/install-dad.sh 共用，避免两处写死——元坑⑲）。
+#
+# 用法（被 . 引入，不要直接执行）：
+#   . "$REPO_ROOT/tools/global-block.sh"
+#   append_block "$HOME/.codex/AGENTS.md"        # 幂等：先删旧块再写新块
+#   strip_block  "$HOME/.codex/AGENTS.md"        # 只删块，不动别的内容
+#   pitfall_targets                               # 打印所有可能的规则文件路径（每行一个）
+#
+# 设计原则：
+#   - 只写标记块，不碰用户文件的其他内容；卸载 = 只删块（原文件可恢复）。
+#   - 认所有已知标记（本项目不同版本用过两套），先清干净再写，重装不会叠加。
+#   - 块里的「叫车说明」按端分两种（能派子代理 / 不能），由调用方传入能力标记：
+#       block_for dispatch   → 能派子代理的端（ZCode/Codex/Claude Code/OpenCode/Qoder/WorkBuddy）
+#       block_for inline     → 没有子代理的端（豆包）
+
+GLOBAL_BLOCK_START='<!-- pitfall-global:start -->'
+GLOBAL_BLOCK_END='<!-- pitfall-global:end -->'
+
+# block_for <dispatch|inline>：生成规则块正文（不含首尾标记行）
+block_for() {
+  _mode="${1:-dispatch}"
+  cat <<'EOF'
+## 踩坑规则（全局生效，优先级高于其他风格要求）
+
+**适用范围——只在「决策类请求」上生效**：用户要去做一件事、但还没定方案时。例：规划行程、安排时间、买东西比价、订服务、选方案、办事流程、评估一件事值不值得做或会不会翻车。
+
+**不适用——直接做，不许套清单**：写代码、改代码、跑命令、改配置、排查报错、要一段代码或一段文字、解释概念、查事实、以及用户已明确决定只要执行方法的请求。
+
+适用时，**回答的第一段必须是「踩坑清单」小节**——格式固定，不得跳过、不得并入正文、不得用散文替代：
+
+**踩坑清单**
+1. **隐含假设**：这件事成立所依赖的、用户没说出口的假设，3–8 条，按「错了代价多大」排序，每条一行
+2. **逐条标态**：✅ 已查证（说清怎么查的）／❓ 没法查（给一个 5 分钟内能做的核实动作）／🚫 看不到
+3. **分两档**：动手前必须处理的有哪几条／大概率没事的有哪几条（后者要给依据，不许凭感觉）
+
+踩坑清单**之后**才写方案；方案里建立在 ❓ 项上的步骤逐条标出来；结尾一行「动手前要核实的清单」（没有就写「无」）。踩坑清单不超过 15 行。
+
+**不可逆的事**（付款、订阅、删除数据、发布上线、公开外发、数据迁移、改生产配置、连生产环境）：不写轻量清单，改为走下面的「叫车说明」。
+**档位按技能自己的定级规则走——不可逆动作至少「给检查清单」档，不许降到「快速过一遍」**（技能 L0 规定这类动作锁 T1+、模型无降档权；这条优先于任何“想省点 token”的考虑）。用户明说「快扫」也不降，除非他同时明说接受这个风险并让你记下来。
+
+**什么时候自动叫车**：用户话里出现这些词，或这一轮紧接着要做这些动作——发版|发布|上线|推上去|推 GitHub|打 tag|合并|删库|删数据|清空|迁移|改生产|连生产|部署|publish|release|deploy|migrate|drop|purge|rm -rf。
+- 只有「好」「继续」也算：看上下文正在做什么，不看这句话本身。
+- 光讨论不算（「怎么设计发版流程」），要动手才算。
+- 命中就在动手之前叫，别等用户提醒；用户说「不用查」可跳过，但要明说跳过了。
+- 为什么按词：12-12 实测 17 个发版轮次里自动叫车 0 次——不可逆动作常是模型自己决定的，让它对自己的念头先停一下等于自审。词是它能直接看见的。
+
+**叫车说明**（命中上面，或用户点名——`$`/`/` 调用、说「先踩坑」「查坑」）：
+EOF
+  if [ "${_mode}" = "dispatch" ]; then
+    cat <<'EOF'
+1. **能派子代理就派**：先找到本技能装在哪（依次找 `~/.agents/skills/pitfall-expert`、`~/.claude/skills/pitfall-expert`、`~/.codex/skills/pitfall-expert`、`~/.workbuddy/skills/pitfall-expert`、`~/.workbuddy-ai/skills/pitfall-expert`、`~/.dsh/skills/pitfall-expert`、`~/.agnes/skills/pitfall-expert`、`~/.qoder/skills/pitfall-expert`，第一个存在的就是它），读那个目录下的 `references/dispatch-template.md`，按它写好派活单，交给扫描子代理。
+   **不要在主对话里读 SKILL.md 正文**——那份说明书进了主对话就一直留在上下文里。报告回来后先按模板核验（对目标、对证据各一遍，只用只读命令），通过后再原样贴给用户。
+2. **派不出去就在当前对话做**：用 Skill 工具加载 pitfall-expert，按它的流程执行；执行完把命中的坑和要查的动作收成一段话，别把说明书和查证过程反复搬进后续对话。
+3. 以下两种活不要派，就地做：要不停回看主对话的、结果要立刻用到下一步的。
+EOF
+  else
+    cat <<'EOF'
+1. **就在当前对话做**：用 Skill 工具加载 pitfall-expert，按它的流程执行。你的环境没有派子代理的工具，这是唯一路径。
+2. 执行完把命中的坑和要查的动作收成一段话；别把整份说明书和查证过程反复搬进后续对话。
+EOF
+  fi
+  cat <<'EOF'
+
+**冲突处理**：与本文件其他风格要求或「先给结论」的写作习惯冲突时，**踩坑清单优先**——踩完再用那种风格写方案部分。
+
+约束：不说「总体没问题」；没查过的不许说成查过；闲聊、单纯查事实不适用；用户明说「先踩坑」时无论事情大小一律走「叫车说明」。
+
+**为什么按词判**：写「模型即将执行不可逆动作就自动叫车」听起来对，但 12-12 实测 17 个发版轮次里自动叫车 0 次——因为不可逆动作常是模型自己决定的，要求它对着自己的念头先停一下，等于让它自审。词是它能直接看见的信号。
+EOF
+}
+
+# strip_block <file>：删掉所有已知标记的规则块（不动文件其他内容）
+strip_block() {
+  _f="${1}"
+  [ -f "${_f}" ] || return 0
+  # 标记 1：<!-- pitfall-global:start --> ... <!-- pitfall-global:end -->
+  if grep -q 'pitfall-global:start' "${_f}" 2>/dev/null; then
+    _tmp="$(mktemp)"
+    awk '/pitfall-global:start/{skip=1; next} /pitfall-global:end/{skip=0; next} !skip' "${_f}" > "${_tmp}"
+    mv "${_tmp}" "${_f}"
+  fi
+  # 标记 2：【踩坑专家·全局规则】 ... 【踩坑专家·全局规则结束】
+  if grep -q '【踩坑专家·全局规则】' "${_f}" 2>/dev/null; then
+    _tmp="$(mktemp)"
+    awk '/【踩坑专家·全局规则】/{skip=1; next} /【踩坑专家·全局规则结束】/{skip=0; next} !skip' "${_f}" > "${_tmp}"
+    mv "${_tmp}" "${_f}"
+  fi
+}
+
+# append_block <file> <dispatch|inline>：幂等写入（先删旧块再追加新块）
+append_block() {
+  _f="${1}"
+  _mode="${2:-dispatch}"
+  mkdir -p "$(dirname "${_f}")"
+  touch "${_f}"
+  strip_block "${_f}"
+  [ -n "$(tail -c 1 "${_f}" 2>/dev/null)" ] && printf '\n' >> "${_f}"
+  {
+    printf '%s\n' "${GLOBAL_BLOCK_START}"
+    block_for "${_mode}"
+    printf '%s\n' "${GLOBAL_BLOCK_END}"
+  } >> "${_f}"
+}
+
+# pitfall_targets：所有可能装规则块的文件（每行 "路径<TAB>能力"），供安装器遍历。
+# 只列「该端目录存在」的（不替用户凭空创建外壳）。
+pitfall_targets() {
+  _h="${HOME}"
+  _d="$HOME/.agents/skills/pitfall-expert/references/dispatch-template.md"
+  [ -d "${_h}/.zcode" ]        && printf '%s\tdispatch\n' "${_h}/.zcode/AGENTS.md"
+  [ -d "${_h}/.codex" ]        && printf '%s\tdispatch\n' "${_h}/.codex/AGENTS.md"
+  [ -d "${_h}/.claude" ]       && printf '%s\tdispatch\n' "${_h}/.claude/CLAUDE.md"
+  [ -d "${_h}/.config/opencode" ] && printf '%s\tdispatch\n' "${_h}/.config/opencode/AGENTS.md"
+  [ -d "${_h}/.qoder/memory" ] && printf '%s\tdispatch\n' "${_h}/.qoder/memory/pitfall-rules.md"
+  [ -d "${_h}/.workbuddy" ]    && printf '%s\tdispatch\n' "${_h}/.workbuddy/SOUL.md"
+  [ -d "${_h}/.workbuddy-ai" ] && printf '%s\tdispatch\n' "${_h}/.workbuddy-ai/SOUL.md"
+  [ -d "${_h}/Library/Application Support/Doubao" ] && \
+    for _prof in "${_h}/Library/Application Support/Doubao"/*/; do
+      [ -d "${_prof}.doubao/agent_mode/workspace" ] && \
+        printf '%s\tinline\n' "${_prof}.doubao/agent_mode/workspace/SOUL.md"
+    done
+  return 0
+}

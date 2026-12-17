@@ -1,6 +1,6 @@
 # Privacy Policy / 隐私政策
 
-**Last updated: 2026-11-19** · 中文版见下方 [中文](#中文)
+**Last updated: 2026-12-13** · 中文版见下方 [中文](#中文)
 
 ## English
 
@@ -31,6 +31,15 @@ The engine does not upload tasks, ledgers, or statistics and makes no network re
 **Optional hook decision log (off by default):** `PITFALL_HOOK_LOG=1` (or dsh `config.log: true`) enables local JSONL logging to `~/.pitfall-expert/hook-log.jsonl`, overridable with `PITFALL_HOOK_LOG_FILE`. Records include time, decision, rule/card IDs and an input excerpt of up to **200 UTF-16 code units**, which may contain sensitive task text. This is separate from the hit ledger: turning off hook logging does not stop ledger writes, reports, or harness logs. Neither local ledger is automatically uploaded. `node hooks/log-summary.js` aggregates the hook log locally.
 
 The optional `install.sh` writes into skill directories under `$HOME` (`.agents/`, `.claude/`, `.workbuddy/`, etc.) only when you explicitly run it. `sh install.sh --uninstall` removes installed copies; do not assume it removes ledgers or client logs.
+
+**Since 2026-12-13 the installer also does two things** (both removable, both cleaned by `--uninstall`):
+
+1. **Writes a global rules block** into the rule file of the AI harness(es) you use (`~/.zcode/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.config/opencode/AGENTS.md`, `~/.qoder/memory/pitfall-rules.md`, `~/.workbuddy*/SOUL.md`, each Doubao profile's `SOUL.md`). It only appends a paragraph delimited by `<!-- pitfall-global:start -->` / `<!-- pitfall-global:end -->`, backs the original file up as `.bak-<timestamp>`, and leaves your other content untouched; `--uninstall` removes only the delimited block.
+2. **Installs a scanner sub-agent definition** at `~/.zcode/agents/`, `~/.claude/agents/` or `~/.qoder/forge/agents/` (`pitfall-scanner.md`). This file tells that harness where the skill lives and what a complete report looks like; it collects no data and makes no network calls. `--uninstall` deletes it.
+
+### Maintenance tool, not shipped
+
+`tools/audit-dispatch.py` is a local tool for maintainers to check whether dispatch happens as intended. It is **not included in the npm package** and is not installed for normal users. It opens the local ZCode session database (`~/.zcode/cli/db/db.sqlite`) read-only, prints a timestamped summary, and writes neither the session database nor the hit ledger; it makes no network calls and uploads nothing. It reports four facts only (whether the main conversation read the skill body, whether a sub-agent was dispatched, whether the report came back complete, whether skill jargon appeared afterwards) and makes no verdict. If you run it from the repo, check the output yourself before sharing it.
 
 ### Telemetry and third parties
 
@@ -83,6 +92,16 @@ MCP 服务（`scan_task`）与 CLI 读取本地坑卡库（`cards/*.yaml`）和�
 **hook 决策日志（默认关）**：`PITFALL_HOOK_LOG=1`（或 dsh `config.log: true`）开启本地 JSONL 日志，默认路径 `~/.pitfall-expert/hook-log.jsonl`，可用 `PITFALL_HOOK_LOG_FILE` 覆盖。记录含时间、决策、规则/卡 ID 和输入摘要（实为前缀，最多 **200 个 UTF-16 码元**），可能含敏感任务文本。它与命中账本独立：关闭 hook 日志不等于关闭账本写入、报告或外壳日志。两种本地账本都不会自动上传。`node hooks/log-summary.js` 可本地聚合 hook 日志。
 
 可选的 `install.sh` 仅在你显式执行时才写 `$HOME` 下的技能目录（`.agents/`、`.claude/`、`.workbuddy/` 等）；`sh install.sh --uninstall` 可移除安装副本，不应假定它会清理账本或客户端日志。
+
+**2026-12-13 起，安装器还会做两件事**（都可卸载、都在 `--uninstall` 时清掉）：
+
+1. **写全局规则块**：在你所用 AI 外壳的规则文件（`~/.zcode/AGENTS.md`、`~/.codex/AGENTS.md`、`~/.claude/CLAUDE.md`、`~/.config/opencode/AGENTS.md`、`~/.qoder/memory/pitfall-rules.md`、`~/.workbuddy*/SOUL.md`、豆包各 profile 的 `SOUL.md`）里追加一个带 `<!-- pitfall-global:start -->` 标记的段落。只写标记区，不改你原来的内容；写之前把原文件备份为 `.bak-时间戳`；`--uninstall` 只删标记区，不动其他内容。
+2. **建扫描子代理定义**：在 `~/.zcode/agents/`、`~/.claude/agents/`、`~/.qoder/forge/agents/` 写 `pitfall-scanner.md`。这个文件告诉那个外壳「去哪里找技能、怎么交回报告」，不收集数据、不联网。`--uninstall` 会删掉它。
+
+### 维护工具不在发行包里
+
+`tools/audit-dispatch.py` 是给维护者查「叫车有没有按规矩发生」的本地工具，**不在 npm 包里**，普通用户安装时拿不到。它只读 ZCode 的本地会话库（`~/.zcode/cli/db/db.sqlite`，只读模式打开），输出一份带时间戳的统计；不写会话库、不写命中账本、不联网、不上传。它只报四项事实（主对话有没有读说明书、有没有派子代理、报告完不完整、报告后有没有出现技能黑话），不做判定。如果你在仓库里跑它，请自己确认输出里没有你不想公开的信息。
+
 
 ### 遥测与第三方
 
