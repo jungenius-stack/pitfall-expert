@@ -37,8 +37,10 @@
 - 为什么按类别：12-12 实测 17 个发版轮次里自动叫车 0 次——不可逆动作常是模型自己决定的，让它对自己的念头先停一下等于自审。词表漏一个词就永远漏；动作类别是模型能直接看见的信号。
 
 **叫车说明**（命中上面，或用户点名——`$`/`/` 调用、说「先踩坑」「查坑」）：
-1. **就在当前对话做**：用 Skill 工具加载 pitfall-expert，按它的流程执行。你的环境没有派子代理的工具，这是唯一路径。
-2. 执行完把命中的坑和要查的动作收成一段话；别把整份说明书和查证过程反复搬进后续对话。
+1. **能派子代理就派**：先找到本技能装在哪（依次找 `~/.agents/skills/pitfall-expert`、`~/.claude/skills/pitfall-expert`、`~/.codex/skills/pitfall-expert`、`~/.workbuddy/skills/pitfall-expert`、`~/.workbuddy-ai/skills/pitfall-expert`、`~/.dsh/skills/pitfall-expert`、`~/.agnes/skills/pitfall-expert`、`~/.qoder/skills/pitfall-expert`，第一个存在的就是它），读那个目录下的 `references/dispatch-template.md`，按它写好派活单。有专用代理定义的外壳（ZCode / Claude Code / Qoder）按名字 `pitfall-scanner` 派；没有定义的外壳（Codex / dsh / WorkBuddy 等）把派活单整段交给本外壳自带的通用子代理工具（Codex `spawn_agent`、dsh `subagent`、WorkBuddy `Agent`）。
+   **不要在主对话里读 SKILL.md 正文**——那份说明书进了主对话就一直留在上下文里。报告回来后先按模板核验（对目标、对证据各一遍，只用只读命令），通过后再原样贴给用户。
+2. **派不出去就在当前对话做**：用 Skill 工具加载 pitfall-expert，按它的流程执行；执行完把命中的坑和要查的动作收成一段话，别把说明书和查证过程反复搬进后续对话。
+3. 以下两种活不要派，就地做：要不停回看主对话的、结果要立刻用到下一步的。
 
 **冲突处理**：与本文件其他风格要求或「先给结论」的写作习惯冲突时，**踩坑清单优先**——踩完再用那种风格写方案部分。
 

@@ -79,7 +79,8 @@ pass "staging 动态清单：${EXPECTED_FILE_COUNT} 个文件（无 docs/、__py
 
 # ── 2. staging 内前置断言（打包前就把坏包挡掉）──
 CARD_FILES=$(find "$STAGE/$NAME/cards" -name '*.yaml' | wc -l | tr -d ' ')
-[ "$CARD_FILES" -eq 7 ] || fail "卡库域文件数 $CARD_FILES ≠ 7"
+EXPECTED_CARD_FILES=$(find "$CARDS_SRC" -maxdepth 1 -name '*.yaml' | wc -l | tr -d ' ')
+[ "$CARD_FILES" -eq "$EXPECTED_CARD_FILES" ] || fail "卡库域文件数 $CARD_FILES ≠ 仓库实数 $EXPECTED_CARD_FILES"
 CARD_SUM=$(awk '/^card_count:/{s+=$2} END{print s+0}' "$STAGE/$NAME/cards"/*.yaml)
 [ "$CARD_SUM" -ge 100 ] || fail "卡数异常：${CARD_SUM}（元坑③：空库会静默产出空报告）"
 pass "卡库入包：$CARD_FILES 域 / $CARD_SUM 张（card_count 求和）"

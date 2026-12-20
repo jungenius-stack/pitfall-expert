@@ -36,7 +36,7 @@ YAML_SINGLE="$REPO_ROOT/engine/node_modules/js-yaml/dist/js-yaml.cjs.js"
 mkdir -p "$TARGET"
 
 # 1) 复制需要的四个文件（不含 index.js：依赖 MCP SDK）
-for f in scanner.js report.js cli.js gate-core.cjs; do
+for f in scanner.js report.js cli.js gate-core.cjs runnable-verifiers.js; do
   cp "$SRC/$f" "$TARGET/$f" || { echo "复制 $f 失败" >&2; exit 1; }
 done
 

@@ -51,7 +51,7 @@ with zipfile.ZipFile(src) as z:
                 o.write(f.read())
 ```
 
-解压完确认：临时目录里有 `pitfall-expert/SKILL.md`。
+解压完确认：临时目录里有 `技能/pitfall-expert/SKILL.md`（或者用 `find . -name SKILL.md` 找到它所在的 `pitfall-expert/` 目录）。
 **没有就停下来问用户包是不是坏的。**
 
 ---
