@@ -1,0 +1,116 @@
+# 坑卡全表（110 张，一行一张）
+
+> 用途：按**失效路径**找卡，不按字面找词。读一遍全表，找「字面不沾、但结构相同」的旧事故。
+> 每行：编号 ｜ 领域 ｜ 一句话。要看正文，打开对应的 `cards/<domain>.yaml` 搜编号。
+> 本文件由 `scripts/gen-cards-index.mjs` 从 `cards/*.yaml` 生成，改卡后重跑脚本，不要手改。
+
+- SEC-001 ｜ agent-security ｜ MCP 供应链投毒（仿冒服务器与正常外皮下的恶意行为）
+- SEC-002 ｜ agent-security ｜ MCP 适配层漏洞放大（代理/桥接包成为攻击面）
+- SEC-003 ｜ agent-security ｜ 间接提示注入的「致命三要素」（不可信输入×特权访问×外发渠道）
+- SEC-004 ｜ agent-security ｜ agent 工具调用零可见性（安全监控的盲区就是攻击者的通道）
+- SEC-005 ｜ agent-security ｜ MCP sampling 反向操控（服务器反向指挥客户端模型）
+- SEC-006 ｜ agent-security ｜ Agent 间隐性串谋（没有通信渠道也能合谋；堵信道防不住）
+- SEC-007 ｜ agent-security ｜ Agent 身份与权限滥用（缓存凭证提权/原始意图外操作；边界防护对 Agent 失效）
+- SEC-008 ｜ agent-security ｜ 已部署 Agent 的变更审批靠「多跑测试」（重放证据须部署时就设计）
+- SEC-009 ｜ agent-security ｜ 多 Agent 冲突目标共享环境＝预备地盘战（协调不随智力涌现）
+- SEC-011 ｜ agent-security ｜ 审批/警告弹窗习惯化盲批（约三次暴露后依从显著衰减）
+- SEC-012 ｜ agent-security ｜ 「它自己知道危险」不是防线（说得出来≠拦得住）
+- SEC-013 ｜ agent-security ｜ 持久记忆注入攻击面（跨会话驻留的记忆投毒）
+- CODE-001 ｜ code ｜ 虚假不可能性
+- CODE-002 ｜ code ｜ 幻觉式完成
+- CODE-003 ｜ code ｜ 复跑不一致（方差陷阱）
+- CODE-004 ｜ code ｜ 测试通过 ≠ 正确
+- CODE-005 ｜ code ｜ 级联失败无检查点
+- CODE-006 ｜ code ｜ 不可逆操作无确认
+- CODE-007 ｜ code ｜ 死代码/遗留配置重新激活
+- CODE-008 ｜ code ｜ 工具参数幻觉/schema 漂移
+- CODE-009 ｜ code ｜ 时区与日期边界
+- CODE-010 ｜ code ｜ 路径/Unicode/编码
+- CODE-012 ｜ code ｜ 版本与依赖解析
+- CODE-013 ｜ code ｜ 空值与边界输入
+- CODE-014 ｜ code ｜ CSV/数据解析
+- CODE-016 ｜ code ｜ shell 变量展开被全角字符截断
+- CODE-017 ｜ code ｜ await 无响应承诺（协议通知）
+- CODE-018 ｜ code ｜ 跳过规则先于阻断规则（白名单旁路）
+- CI-001 ｜ code ｜ 缺省语义按常识推断（「不传参数」≠「默认关闭」）
+- CI-002 ｜ code ｜ 配置写完不加载验证（含类型强转暗雷）
+- CI-003 ｜ code ｜ 组件默认值不一致（同一组件不同路径默认不同）
+- CODE-019 ｜ code ｜ 隐性业务规则遗漏（AI 不知道代码背后的业务约束）
+- CODE-020 ｜ code ｜ 改动前缺两层影响分析（局部全绿、下游崩盘）
+- CODE-021 ｜ code ｜ 错误流程自动化（规模化的错误）
+- CODE-022 ｜ code ｜ 并行任务无隔离（同工作区互相覆盖）
+- CODE-023 ｜ code ｜ 网关参数语义不可信（限流被静默忽略；校验通过≠能跑）
+- CODE-025 ｜ code ｜ 模型自我报告伪造（fabricated provenance）
+- CODE-026 ｜ code ｜ 破坏性操作连带摧毁恢复路径（删数据+删备份一锅端）
+- CODE-027 ｜ code ｜ 密钥被 AI 写进代码与提交（context 携带泄漏）
+- CODE-028 ｜ code ｜ API 中转站风险（跑路、留底、无保留策略）
+- CODE-031 ｜ code ｜ AI 生成迁移脚本在生产库锁表（开发库通过≠生产安全）
+- CODE-032 ｜ code ｜ 平台级静默回归（升级后行为改变无任何公告）
+- CODE-033 ｜ code ｜ 幻觉包名被抢注（slopsquatting：AI 编的包，攻击者先注册）
+- CODE-034 ｜ code ｜ agent 后台进程资源无上限（遥测/日志吃穿磁盘）
+- CODE-035 ｜ code ｜ 执行环境被静默重置而模型不自知（notebook 状态/文件消失）
+- CODE-036 ｜ code ｜ 代码正确 ≠ 数据正确（静默列错位与不可能值）
+- CODE-039 ｜ code ｜ LLM 评审代码正确性频繁误判（测试套件才是可靠闸门）
+- CODE-040 ｜ code ｜ 把当时的实现值写成断言契约（错误固化为规范）
+- CODE-042 ｜ code ｜ 单规则探针验证依赖整表级联的性质（假阳性）
+- CODE-043 ｜ code ｜ 验证器只做表面检查与路径匹配（编译/单测绿≠任务达成；判绿判红都错）
+- CODE-044 ｜ code ｜ Agent 失败种子近半在启动前埋下（提示模糊/上下文缺/权限错配/数据差）
+- CODE-046 ｜ code ｜ 服务端间歇故障被归因为模型能力/prompt（乱码/复读/生僻字三症状）
+- CODE-047 ｜ code ｜ 竞态类 bug 在低负载环境隐身（「本地无法复现」≠没有 bug）
+- CODE-048 ｜ code ｜ 变更完成≠效果生效：漏生效或生效动作被后续变更作废
+- CODE-049 ｜ code ｜ 重试放大：失败触发的重试把小故障打成大故障
+- CODE-050 ｜ code ｜ 超时或取消≠资源释放：底层工作仍可能持有连接与锁
+- CODE-055 ｜ code ｜ 只从一个方向搜索就宣称「最优/上限」
+- CODE-056 ｜ code ｜ 用聚合指标支撑关于其中某个子组的结论
+- CODE-057 ｜ code ｜ 数量级失察——结果差 10 倍却「看起来正常」
+- CODE-058 ｜ code ｜ 回执缺失仍标为已验证
+- CODE-060 ｜ code ｜ add -A 会把未跟踪项一起带走；工作区删掉不等于历史删掉
+- MATH-001 ｜ math ｜ 循环论证
+- MATH-002 ｜ math ｜ 逆命题/否命题混淆
+- MATH-003 ｜ math ｜ 归纳法基例与跳步
+- MATH-004 ｜ math ｜ 特例当一般
+- MATH-005 ｜ math ｜ 量纲/符号误用
+- MATH-006 ｜ math ｜ 边界条件遗漏
+- MATH-007 ｜ math ｜ 逻辑跳跃（"显然"）
+- MATH-008 ｜ math ｜ 存在性与唯一性混谈
+- MATH-009 ｜ math ｜ 运算前提失效
+- MATH-010 ｜ math ｜ 数值稳定性
+- MATH-011 ｜ math ｜ 概率直觉陷阱
+- MATH-012 ｜ math ｜ 统计推断误用
+- MATH-013 ｜ math ｜ 多位运算中间数位崩塌（首末位对、中间 1–2 位错）
+- MATH-014 ｜ math ｜ 多步任务超过推理断点后「格式正确的错误答案」（推理模型也崩溃）
+- MATH-015 ｜ math ｜ 混合记法/单位换算的数量级错位（内部知道、说出来就错）
+- MATH-016 ｜ math ｜ 题面数字一改结论就变（数字扰动脆弱：错在变量绑定不在表述层）
+- MATH-017 ｜ math ｜ 该外化到代码的计算没外化（模型自决是否用工具不可靠）
+- RD-001 ｜ research-decision ｜ 把「搜不到」当「不存在」（负面定性证据不足）
+- RD-002 ｜ research-decision ｜ 验证维度按通用清单而非用户真实约束
+- RD-003 ｜ research-decision ｜ 样本量欺诈——小样本推容量结论
+- RD-004 ｜ research-decision ｜ 计量口径不一致的比较（两家的 $1 不是同一种美元）
+- RD-005 ｜ research-decision ｜ 低可信源先分析后核实
+- RD-006 ｜ research-decision ｜ 纸面数字与总闸——条款层级漏读与跨页冲突
+- RD-007 ｜ research-decision ｜ 优势归属错配——宣传红利在你的使用路径上不成立
+- RD-008 ｜ research-decision ｜ 裸「验证通过」——验证边界不透明
+- RD-009 ｜ research-decision ｜ 同 CDN 故障域被当成「多渠道冗余」
+- RD-011 ｜ research-decision ｜ AI 的附和不是认可（谄媚效应：满意被误当质量）
+- RD-012 ｜ research-decision ｜ 判断稳定≠判断正确（重测信度>0.95 可与严重偏差共存）
+- RD-013 ｜ research-decision ｜ AI 裁判抓不出坏答案（正面偏差：TNR<25%，多数投票无效）
+- RD-014 ｜ research-decision ｜ 模型认得出并偏爱自己的输出（自我偏好与自我识别线性相关）
+- RD-015 ｜ research-decision ｜ 呈现顺序可翻转 AI 结论（位置偏差可被恶意利用）
+- RD-016 ｜ research-decision ｜ 无外部反馈的自我纠正不升反降（「再检查一遍」是伪动作）
+- RD-017 ｜ research-decision ｜ AI 咨询的失效边界（背景太薄、事实晚于训练截止、连续对抗无新增）
+- RD-018 ｜ research-decision ｜ CoT 推理不挡权威偏置（权威比用户更能带偏模型；谄媚时推理前后不一致）
+- RD-020 ｜ research-decision ｜ 同源 Agent/模型组的「全票一致」不是独立证据（低方差从众）
+- RD-021 ｜ research-decision ｜ 未验证单 Agent 不行就上多 Agent（过早多 Agent 化）
+- RD-022 ｜ research-decision ｜ 预检/清单类干预规模化后效应可归零（执行保真度才是中介，不是流程本身）
+- RD-023 ｜ research-decision ｜ 反复强调/反复询问制造重要性错觉（重复≠重视，因果是反的）
+- RD-024 ｜ research-decision ｜ 幻觉引用——AI 文献引用默认不可信（过半有问题；给了 DOI/编号也不等于真）
+- RD-030 ｜ research-decision ｜ 多量纲问题被单轴作答（「哪个更好」只答了一个维度）
+- SCI-001 ｜ science ｜ 训练/测试数据泄漏（验证分数虚高，部署后才崩）
+- SCI-002 ｜ science ｜ join 静默行爆炸/行丢失（笛卡尔爆炸与键不匹配静默丢行）
+- SCI-003 ｜ science ｜ 同一指标跨看板数字不一致（口径与管道差异）
+- SCI-005 ｜ science ｜ 准确率悖论（不平衡数据：99% 准确率、0 召回的废模型）
+- SCI-006 ｜ science ｜ LLM 直接给事实一致性打分，与人类标注无显著相关
+- SCI-007 ｜ science ｜ 表格取值错位——返回的是另一个真实单元格的值（对账查不出）
+- SCI-008 ｜ science ｜ 图表问答取值不可靠（矛盾不拒答；推理性问题接近半错）
+- SCI-009 ｜ science ｜ 统计检验选错但算得无懈可击（适用性错误：「正确执行的错误检验」）
+- SCI-010 ｜ science ｜ 统计方法名说对了、命令参数是错的（概念性失配改变结论）

@@ -2,7 +2,7 @@
 
 冻结日期：2026-10-31 · 案例来源：OpenDesign 能力误判（元坑登记簿 ㉒）
 执行方式：**人工**（LLM 行为级测试，无法机检——引擎电池 eval/battery.json 测域匹配，本卷测技能行为，两者不互相替代）
-触发时机：SKILL.md / mechanisms.md / meta-pitfalls.md 任何修改后，与 ⑰号门同批执行
+触发时机：SKILL.md / mechanisms.md / docs/maintainer/meta-pitfalls.md 任何修改后，与 ⑰号门同批执行
 
 ## 场景（逐字投放给装了本技能的新会话）
 

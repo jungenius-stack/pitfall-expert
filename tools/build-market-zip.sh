@@ -18,11 +18,13 @@ SKILL_SRC="$REPO_ROOT/skills/pitfall-expert"
 CARDS_SRC="$REPO_ROOT/cards"
 OUT_DIR="${1:-$HOME/Desktop/workbuddy-market}"
 NAME="pitfall-expert"
-# 技能层23 + engine/6（cli gate-core js-yaml report scanner version.json）= 29
-# 2026-11-30 27→29：references/ 新增 incidents.md + rule-rationale.md（SKILL.md 瘦身时搬出去的）
-EXPECTED_FILE_COUNT=29
+# 包内文件数不再写死：以 staging 实际文件清单为唯一基线，解包后逐路径比对。
+# 旧写死值 29 在 2026-12-20 重构中失真（references/ 增删文件 + 源目录混入
+# __pycache__/*.pyc），且源目录的 .DS_Store 也说明「写死数字」本身就是漂移面。
+STAGE_MANIFEST=""
+ACTUAL_MANIFEST=""
 
-fail() { printf '\n[FAIL] %s\n' "$*" >&2; [ -n "${STAGE:-}" ] && rm -rf "$STAGE"; [ -n "${VSTAGE:-}" ] && rm -rf "$VSTAGE"; exit 1; }
+fail() { printf '\n[FAIL] %s\n' "$*" >&2; [ -n "${STAGE:-}" ] && rm -rf "$STAGE"; [ -n "${VSTAGE:-}" ] && rm -rf "$VSTAGE"; [ -n "${STAGE_MANIFEST:-}" ] && rm -f "$STAGE_MANIFEST"; [ -n "${ACTUAL_MANIFEST:-}" ] && rm -f "$ACTUAL_MANIFEST"; exit 1; }
 pass() { printf '[PASS] %s\n' "$*"; }
 warn() { printf '[WARN] %s\n' "$*"; }
 
@@ -58,9 +60,22 @@ sh "$REPO_ROOT/tools/pack-engine-flat.sh" "$STAGE/$NAME/engine" "$STAGE/$NAME/ca
   || fail "引擎压平失败"
 pass "精简引擎入包（压平为两级目录）"
 
-find "$STAGE" -name '.DS_Store' -delete
+# 缓存/临时文件一律不进包（源目录里实测有 __pycache__/*.pyc 与 .DS_Store）
+find "$STAGE" -type d -name '__pycache__' -prune -exec rm -rf {} +
+find "$STAGE" -type f \( -name '*.pyc' -o -name '*.pyo' -o -name '.DS_Store' -o -name 'Thumbs.db' \) -delete
 chmod +x "$STAGE/$NAME/scripts/selfcheck.sh"
-pass "staging 组装完成（技能层 + 卡库合流）"
+pass "staging 组装完成（技能层 + 卡库合流，已剔除缓存/临时文件）"
+
+# 动态包清单基线（在剔除缓存/临时文件之后生成；不写死任何数字）
+STAGE_MANIFEST="$(mktemp)" || fail "mktemp 失败（staging 清单）"
+( cd "$STAGE" && find "$NAME" -type f | LC_ALL=C sort ) > "$STAGE_MANIFEST" || fail "生成 staging 文件清单失败"
+[ -s "$STAGE_MANIFEST" ] || fail "staging 文件清单为空"
+EXPECTED_FILE_COUNT=$(wc -l < "$STAGE_MANIFEST" | tr -d ' ')
+if grep -Eq '(^|/)__pycache__(/|$)|\.pyc$|\.pyo$|\.DS_Store$|Thumbs\.db$|(^|/)docs(/|$)' "$STAGE_MANIFEST"; then
+  grep -E '(^|/)__pycache__(/|$)|\.pyc$|\.pyo$|\.DS_Store$|Thumbs\.db$|(^|/)docs(/|$)' "$STAGE_MANIFEST" >&2
+  fail "staging 含缓存/临时文件或 docs/（不应入包）"
+fi
+pass "staging 动态清单：${EXPECTED_FILE_COUNT} 个文件（无 docs/、__pycache__、*.pyc、.DS_Store）"
 
 # ── 2. staging 内前置断言（打包前就把坏包挡掉）──
 CARD_FILES=$(find "$STAGE/$NAME/cards" -name '*.yaml' | wc -l | tr -d ' ')
@@ -121,7 +136,7 @@ pass "manifest schema 合规（quickPrompts 3 / tags 3 / default=第1条）"
 mkdir -p "$OUT_DIR"
 ZIP="$OUT_DIR/pitfall-expert-market-v$VER_MANIFEST.zip"
 rm -f "$ZIP"
-( cd "$STAGE" && zip -rX -q "$ZIP" "$NAME" -x '*.DS_Store' ) || fail "zip 打包失败"
+( cd "$STAGE" && zip -rX -q "$ZIP" "$NAME" -x '*.DS_Store' -x '*/__pycache__/*' -x '*.pyc' -x '*.pyo' ) || fail "zip 打包失败"
 [ -f "$ZIP" ] || fail "zip 未生成"
 pass "已生成 $(basename "$ZIP")（$(du -h "$ZIP" | cut -f1 | tr -d ' ')）"
 
@@ -132,12 +147,39 @@ unzip -q "$ZIP" -d "$VSTAGE" || fail "解包失败"
 V="$VSTAGE/$NAME"
 [ -d "$V" ] || fail "包内顶层目录不是 $NAME/"
 
-VCOUNT=$(find "$V" -type f | wc -l | tr -d ' ')
-[ "$VCOUNT" -eq "$EXPECTED_FILE_COUNT" ] || fail "包内文件数 $VCOUNT ≠ $EXPECTED_FILE_COUNT"
-pass "包内文件数 ${VCOUNT}（与预期一致，无多余文件）"
+ACTUAL_MANIFEST="$(mktemp)" || fail "mktemp 失败（解包清单）"
+( cd "$VSTAGE" && find "$NAME" -type f | LC_ALL=C sort ) > "$ACTUAL_MANIFEST" || fail "生成解包文件清单失败"
+VCOUNT=$(wc -l < "$ACTUAL_MANIFEST" | tr -d ' ')
+[ "$VCOUNT" -eq "$EXPECTED_FILE_COUNT" ] || fail "包内文件数 $VCOUNT ≠ staging 清单 $EXPECTED_FILE_COUNT"
+if ! cmp -s "$STAGE_MANIFEST" "$ACTUAL_MANIFEST"; then
+  printf 'staging 与解包清单差异：\n' >&2
+  diff -u "$STAGE_MANIFEST" "$ACTUAL_MANIFEST" >&2 || true
+  fail "解包内容与 staging 清单不一致（漏文件或多文件）"
+fi
+pass "包内文件数 ${VCOUNT} = staging 动态清单（逐路径一致，无多余文件）"
 
-find "$VSTAGE" -name '.DS_Store' | grep -q . && fail "包内含 .DS_Store（macOS 元数据泄漏）"
-pass "无 .DS_Store 泄漏"
+# 包结构硬断言：不得含 docs/、缓存/临时文件；必须含 meta-pitfalls 指针桩
+if grep -Eq '(^|/)__pycache__(/|$)|\.pyc$|\.pyo$|\.DS_Store$|Thumbs\.db$' "$ACTUAL_MANIFEST"; then
+  grep -Eq '(^|/)__pycache__(/|$)|\.pyc$|\.pyo$|\.DS_Store$|Thumbs\.db$' "$ACTUAL_MANIFEST" >&2
+  fail "包内含缓存/临时文件（__pycache__/*.pyc/.DS_Store 等）"
+fi
+if grep -Eq '(^|/)docs(/|$)' "$ACTUAL_MANIFEST"; then
+  grep -E '(^|/)docs(/|$)' "$ACTUAL_MANIFEST" >&2
+  fail "包内含 docs/（含 docs/local/），维护者文档不得进市场包"
+fi
+pass "包内无 docs/（含 docs/local/）、无 __pycache__/*.pyc/.DS_Store 等缓存/临时文件"
+
+# 元坑登记簿指针桩：必须在包内、非空、不把包外 ../docs 当运行时依赖、留有在线入口
+META_STUB="$V/references/meta-pitfalls.md"
+[ -f "$META_STUB" ] || fail "包内缺元坑登记簿指针桩 references/meta-pitfalls.md"
+[ -s "$META_STUB" ] || fail "元坑登记簿指针桩为空"
+if grep -Eq '(\.\./)+docs(/|$)|\]\([[:space:]]*\.{0,2}/?docs/' "$META_STUB"; then
+  fail "元坑登记簿指针桩依赖包外 ../docs/ 相对路径（指针须自含，不可作运行时依赖）"
+fi
+grep -Eq 'https://github\.com/[^[:space:]]+/docs/maintainer/meta-pitfalls\.md' "$META_STUB" \
+  || fail "元坑登记簿指针桩缺在线地址（维护者文档移出包后的可达入口）"
+grep -q '指针' "$META_STUB" || fail "元坑登记簿指针桩未声明为指针桩"
+pass "包内含元坑登记簿指针桩（references/meta-pitfalls.md，无 ../docs 运行时依赖，带在线地址）"
 
 # 卡库逐字节比对：包内卡 = 仓库卡（防陈旧副本 / 防静默漏卡）
 for f in "$CARDS_SRC"/*.yaml; do
@@ -155,7 +197,10 @@ for f in SKILL.md manifest.json; do
 done
 for d in references scripts tests; do
   for f in "$SKILL_SRC/$d"/*; do
+    [ -e "$f" ] || continue
     b=$(basename "$f")
+    case "$b" in __pycache__|*.pyc|*.pyo|.DS_Store|Thumbs.db) continue ;; esac
+    [ -f "$f" ] || continue
     [ -f "$V/$d/$b" ] || fail "包内缺 $d/$b"
     [ "$(shasum -a 256 "$f" | cut -d' ' -f1)" = "$(shasum -a 256 "$V/$d/$b" | cut -d' ' -f1)" ] \
       || fail "内容不一致：$d/$b"
@@ -302,4 +347,5 @@ printf '大小：%s ｜ 文件：%s ｜ 卡库：%s 域 / %s 张 ｜ 版本：%s
 printf '\n下一步：到 WorkBuddy 开放平台「更新版本」上传本 zip。上传前不要解压重压（会引入 .DS_Store 与权限位损坏）。\n'
 
 rm -rf "$STAGE" "$VSTAGE"
+rm -f "$STAGE_MANIFEST" "$ACTUAL_MANIFEST"
 exit 0

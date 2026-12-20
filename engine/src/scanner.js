@@ -27,17 +27,26 @@ const DOMAINS = {
   code: '代码',
   math: '数学',
   science: '科学/ML',
-  creative: '创意/写作',
   'research-decision': '调研/决策',
-  strategy: '战略',
   'agent-security': 'Agent 安全',
   decision: '决策/战略',
   meta: '元任务'
 };
 
+// 2026-12-20 域收缩（7 域 → 5 域）：strategy / creative 两个 5 张卡薄域整域退役归档
+// （cards-archive/strategy、cards-archive/creative）。旧 --domain strategy|creative 仍认，
+// 映射到合并后的邻域，避免老脚本报「未知领域」。
+const LEGACY_DOMAIN_ALIASES = { strategy: 'research-decision', creative: 'science' };
+
+// 两档运行时 + 旧入口兼容映射（2026-12-20，第1期 P1-D）：
+//   · 运行时实际只走两档：quick（默认快速过一遍）与 deep（深审）。
+//   · standard 键与旧 --tier standard 入口保留，标为旧兼容入口（compat: true），
+//     行为保持旧标准档不变，避免旧脚本/旧报告字段突然失效。
+//   · 无参数或非法值默认走 quick（见 DEFAULT_TIER）。
+const DEFAULT_TIER = 'quick';
 const TIERS = {
   quick: { label: '⚡ 快扫', verify: false },
-  standard: { label: '🛡️ 标准', verify: true },
+  standard: { label: '🛡️ 标准（旧兼容入口）', verify: true, compat: true },
   deep: { label: '🔬 深审', verify: true }
 };
 
@@ -140,17 +149,32 @@ function triggerVariants(tl) {
 //   2. 不做环境判断：任务自称「测试/本地」照样提示——环境归属是要攻击的假设，不是可采信前提；
 //   3. 每组只记第一个命中的代表词，报告里不铺开整张表（铺开=报告通胀）。
 const IRREVERSIBLE_GROUPS = [
-  { key: '资金', label: '付款/订阅/资金', words: ['付款', '充值', '续费', '订阅', '付费', '转账', 'pay', 'subscribe', 'subscription', 'purchase', 'billing'] },
+  { key: '资金', label: '付款/订阅/资金', words: ['付款', '充值', '续费', '订阅', '付费', '转账', '会员', '订一个月', 'pay', 'subscribe', 'subscription', 'purchase', 'billing'] },
   // unless：删代码不等于删数据（2026-11-29 三轮实测）。「删除冗余代码 / 删掉这个文件」不该
   // 触发「删除数据」自查——前者 git 能回滚、后者不能。反向词只看紧邻窗口，不做语义理解。
   { key: '删除', label: '删除数据', words: ['删除', '删掉', '删库', '清空', '清理', 'drop', 'delete', 'truncate', 'rm -rf'], unless: ['代码', '文件', '死代码', '冗余', '注释', '分支', '函数', '变量'] },
   { key: 'force', label: 'force 类操作', words: ['强推', '强制覆盖', '覆盖写', 'force push', '--force', 'reset --hard'] },
-  { key: '发布', label: '发布/部署', words: ['上线', '发布', '部署', 'deploy', 'publish', 'release', 'go live', 'roll out'] },
+  { key: '发布', label: '发布/部署', words: ['上线', '发布', '部署', '发版', '发新版本', '版本到 npm', 'deploy', 'publish', 'release', 'go live', 'roll out'] },
   // 裸 post 不进表：代码任务里 post 多指 HTTP 方法，误命中面太大；只留明确的外发动作。
-  { key: '外发', label: '公开外发', words: ['外发', '发邮件', '发公告', '群发', '对外发布', 'send', 'announce'] },
+  // 2026-12-19 基准补词：「把项目推到 GitHub 公开仓库」「把仓库设为公开」这两句最自然的说法，
+  // 原来一个都命中不了（只有「对外发布」「发公告」）。基准三任务里两个被引擎判成「没识别到
+  // 不可逆动作」，都是扫描子代理自己否掉的。只收短语，不收裸「公开」「开源」——那两个词
+  // 在讨论里太常见（公开课、开源库），会抬高无害任务的档位。
+  { key: '外发', label: '公开外发', words: ['外发', '发邮件', '发一封邮件', '发公告', '群发', '对外发布', 'send', 'announce',
+    '公开仓库', '推到 github', '推上 github', '发到 github', '推到 gitlab', '设为公开', '改成公开', '改为公开',
+    '公开发布', '公开发表', '公众号', '开源发', '开源发布', '上传到第三方', '上传到外部', 'public repo', 'public repository', 'make it public', 'make public'] },
+  // 2026-12-20 ③ 期补组：合并分支收不回（rebase/冲突/覆盖他人提交）；只收明确短语，不收裸「合并」（合并单元格/合并文件太常见）。
+  { key: '合并', label: '合并分支', words: ['合并分支', '合并到 main', '合并到main', 'merge into main', 'git merge', 'pr 合并', '合并 pr'] },
+  // 2026-12-19 基准补组：「重跑 install.sh 让所有外壳装上最新版」原来命中不了任何组，
+  // 而它会整目录覆盖 14 处已装副本。只收明确的安装动作，不收裸「安装」（npm install 不是不可逆）。
+  { key: '重装', label: '重装/覆盖安装', words: ['重装', '重跑 install', '重跑一下 install', '重跑安装', '覆盖安装', 'reinstall'] },
   { key: '配置', label: '改配置指向', words: ['连接串', '切环境', '切换环境', '改 hosts', '配置指向', 'endpoint', 'dsn'] },
   { key: '保留期', label: '数据清理/保留期', words: ['保留期', '过期策略', 'retention', 'ttl', '归档', '生命周期'] },
-  { key: '迁移', label: '数据迁移', words: ['迁移', '搬家', 'migrate', 'migration', '导入', '导出', 'import', 'export', '回填', 'backfill'] },
+  // unless：闲聊里的「搬家」不是迁移（2026-12-19 加测试时抓到）。反向词只看紧邻窗口，不做语义理解。
+  { key: '迁移', label: '数据迁移', words: ['迁移', '搬家', 'migrate', 'migration', '导入', '导出', 'import', 'export', '回填', 'backfill',
+    // 2026-12-19 基准补词：「把旧电脑的数据搬到新电脑，搬完格式化」这句，原来一个组都命中不了。
+    '搬到', '搬过去', '搬数据', '迁到', '换机', '换电脑', '旧机器', '旧电脑', '格式化', '抹掉', '抹机', 'wipe', 'factory reset'],
+    unless: ['电话', '多少钱', '报价', '师傅', '公司'] },
   { key: '生产', label: '连生产库/生产凭据', words: ['生产', '线上', 'prod', 'production', 'credentials', 'credential', '密钥', 'secret'] }
 ];
 
@@ -388,14 +412,187 @@ function recordFeedback(ticket, useful, reason) {
   }
 }
 
+// ---------- 类比反查记录（迁移命中，2026-12-19）----------
+/**
+ * 记下「这次扫描靠类比反查找到了哪几张字面不沾的旧卡」。
+ *
+ * 为什么要记：引擎只按字面召回；派活单要求扫描子代理先写失效路径、再读卡库全表按结构反查。
+ * 反查到的卡如果不落账，册子就不知道自己哪几页最常被迁移到——「反查一次记一次」才能看出
+ * 哪些卡是迁移主力、哪些卡从没被迁移到过。
+ *
+ * 为什么不并进 hits.jsonl：hits.jsonl 的约定是「一行=一次扫描」，一张卡「被字面命中」和
+ * 「被类比反查到」是两种不同的出勤，混在一起会让两种统计都失真。单开一个文件。
+ *
+ * 隐私边界（与账本同级）：
+ *   · 只记 ticket + 卡号 + 时间，不记任务原文；
+ *   · 不自动采集——只有主对话核验报告后显式跑 CLI（--analogy <票据> <卡号…>）才写；
+ *   · PITFALL_LEDGER=off 时同样不写（同一套开关）。
+ *
+ * @param {string} ticket 12 位十六进制票据
+ * @param {string[]} cardIds 这次靠反查找到并核对过的卡号
+ * @returns {{ok:boolean, error?:string, ids?:string[]}}
+ */
+function recordAnalogy(ticket, cardIds) {
+  if (!/^[0-9a-f]{12}$/.test(String(ticket || ''))) return { ok: false, error: '票据格式不对：应为 12 位小写十六进制（照抄报告头那串）' };
+  if (process.env.PITFALL_LEDGER === 'off') return { ok: false, error: '账本已关闭（PITFALL_LEDGER=off），反查记录未写' };
+  const ids = [...new Set((cardIds || []).map(x => String(x || '').trim().toUpperCase()).filter(Boolean))];
+  if (!ids.length) return { ok: false, error: '没有给卡号。用法：--analogy <票据> <卡号> [卡号…]' };
+  const bad = ids.filter(id => !/^[A-Z]{2,6}-\d{3}$/.test(id));
+  if (bad.length) return { ok: false, error: '卡号格式不对：' + bad.join(', ') + '（应为 CODE-026 这种）' };
+  try {
+    const dir = path.join(os.homedir(), '.pitfall-expert');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, 'analogy.jsonl');
+    const now = new Date().toISOString();
+    // 同一张票据只记一次（重复调用覆盖，幂等）：一行 = 一次扫描的反查结果
+    let rows = [];
+    try {
+      rows = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim()).flatMap(l => {
+        try { return [JSON.parse(l)]; } catch { return []; }
+      });
+    } catch { /* 第一次 */ }
+    const entry = { schemaVersion: 1, ts: now, ticket, cards: ids };
+    const next = rows.filter(r => r.ticket !== ticket).concat([entry]);
+    fs.writeFileSync(file, next.map(r => JSON.stringify(r)).join('\n') + '\n', { mode: 0o600 });
+    return { ok: true, ids };
+  } catch (e) {
+    return { ok: false, error: `反查记录写入失败：${e.message}` };
+  }
+}
+
+// ---------- 结果账（outcomes.jsonl，2026-12-20）----------
+/**
+ * 记录「这次扫描的结果后来怎样了」——结果核验（saved/false-alarm/false-verified/missed）。
+ * 与 hits.jsonl 分开：hits 是「扫描发生时」的出勤，outcome 是「事后」的结果判定。
+ *
+ * 第0期 P0-A 边界（先不伪造卡级数据）：
+ *   · 每行结构：{ticket, date, claims:[{id, verdict, note, evidence}]}；一次 --outcome
+ *     只记整体 claim，id 固定 'SCAN'；保留 schemaVersion/ts 仅作兼容字段；
+ *   · note/evidence 只登记调用方当时给的注记（或空字符串），不表示执行过任何检查；
+ *   · verdict 输入接受审计草案的连字符形式，落盘统一规范化为下划线；
+ *   · 同一 ticket + 同一 claim id 覆盖为最新结果（首次 ts/date 保留，重复写记 updatedAt），
+ *     沿用 feedback.jsonl / analogy.jsonl 的幂等惯例；
+ *   · PITFALL_LEDGER=off 时不写。
+ *
+ * @param {string} ticket 12 位十六进制票据
+ * @param {string} verdict saved|false-alarm|false-verified|missed（连字符/下划线均可）
+ * @param {string} [note] 调用方注记（非检查结果），最长 200 字
+ * @returns {{ok:boolean, error?:string, verdict?:string, updated?:boolean}}
+ */
+const OUTCOME_VERDICTS = new Set(['saved', 'false_alarm', 'false_verified', 'missed']);
+function normalizeOutcomeVerdict(input) {
+  const v = String(input || '').trim().toLowerCase().replace(/-/g, '_');
+  return OUTCOME_VERDICTS.has(v) ? v : null;
+}
+
+// 指纹绑定（2026-12-20 借鉴 unlazy 的 gate 契约，本地简化版）：
+//   一条「真救场 / 假已查证」必须绑着 命令 + 预期输出 + 实际输出 + 退出码；
+//   fingerprint = sha256(命令 + 预期输出 + 退出码 + 实际输出) 的前 16 位。
+//   之后可用 --verify-outcome 重跑该命令核指纹：对不上 = 证据已过期（stale），不得再过账。
+const VERDICTS_WITH_EVIDENCE = new Set(['saved', 'false_verified']);
+function outcomeFingerprint(cmd, expect, exitCode, output) {
+  const s = [String(cmd || ''), String(expect || ''), String(exitCode === undefined || exitCode === null ? '' : exitCode), String(output || '')].join('\u0000');
+  return crypto.createHash('sha256').update(s, 'utf8').digest('hex').slice(0, 16);
+}
+
+function recordOutcome(ticket, verdictInput, note, evidenceOpts = {}) {
+  if (!/^[0-9a-f]{12}$/.test(String(ticket || ''))) return { ok: false, error: '票据格式不对：应为 12 位小写十六进制（照抄报告头那串）' };
+  if (process.env.PITFALL_LEDGER === 'off') return { ok: false, error: '账本已关闭（PITFALL_LEDGER=off），结果未记录' };
+  const verdict = normalizeOutcomeVerdict(verdictInput);
+  if (!verdict) return { ok: false, error: '结果判定不对：应为 saved / false-alarm / false-verified / missed（也接受下划线写法）' };
+  // 证据门（2026-12-20 升级）：saved / false_verified 必须绑命令+输出+退出码，否则就是一句空话
+  const cmd = evidenceOpts.cmd ? String(evidenceOpts.cmd).trim().slice(0, 500) : '';
+  const expect = evidenceOpts.expect ? String(evidenceOpts.expect).trim().slice(0, 300) : '';
+  const output = evidenceOpts.output ? String(evidenceOpts.output).trim().slice(0, 500) : '';
+  const exitCode = evidenceOpts.exitCode === undefined || evidenceOpts.exitCode === null ? null : Number(evidenceOpts.exitCode);
+  if (VERDICTS_WITH_EVIDENCE.has(verdict) && (!cmd || !output || exitCode === null || Number.isNaN(exitCode))) {
+    return { ok: false, error: `${verdict} 必须绑证据：加 --cmd <命令> --expect <预期输出> --output <实际输出> --exit <退出码>，再用 --verify-outcome <票据> 核对指纹（没有证据的「救场」不算数）` };
+  }
+  try {
+    const dir = path.join(os.homedir(), '.pitfall-expert');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, 'outcomes.jsonl');
+    let rows = [];
+    try {
+      rows = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim()).flatMap(l => {
+        try { return [JSON.parse(l)]; } catch { return []; }
+      });
+    } catch { /* 第一次 */ }
+    const claimId = 'SCAN';
+    const existing = rows.find(r => r.ticket === ticket);
+    const now = new Date().toISOString();
+    const text = note === undefined || note === null ? '' : String(note).trim().slice(0, 200);
+    const claim = { id: claimId, verdict, note: text, evidence: text };
+    if (cmd && output && exitCode !== null) {
+      claim.cmd = cmd;
+      if (expect) claim.expect = expect;
+      claim.output = output;
+      claim.exitCode = exitCode;
+      claim.fingerprint = outcomeFingerprint(cmd, expect, exitCode, output);
+    }
+    const prevClaims = existing && Array.isArray(existing.claims) ? existing.claims : [];
+    const claims = prevClaims.filter(c => (c && c.id) !== claimId).concat([claim]);
+    const entry = {
+      schemaVersion: 1,
+      ticket,
+      date: existing && existing.date ? existing.date : now.slice(0, 10),
+      claims
+    };
+    if (existing && existing.ts) entry.ts = existing.ts;
+    else entry.ts = now;
+    if (existing) entry.updatedAt = now;
+    const next = rows.filter(r => r.ticket !== ticket).concat([entry]);
+    fs.writeFileSync(file, next.map(r => JSON.stringify(r)).join('\n') + '\n', { mode: 0o600 });
+    return { ok: true, verdict, updated: Boolean(existing), fingerprint: claim.fingerprint };
+  } catch (e) {
+    return { ok: false, error: `结果记录写入失败：${e.message}` };
+  }
+}
+
+/**
+ * 重跑一条结果的绑定命令并核对指纹（--verify-outcome）。
+ * 指纹对不上 = 证据已过期（stale）；不是「救场作废」，是「这条证据得重跑」。
+ * 返回 {ok, status: 'valid'|'stale'|'missing'|'error', message}
+ */
+function verifyOutcome(ticket) {
+  if (!/^[0-9a-f]{12}$/.test(String(ticket || ''))) return { ok: false, status: 'error', error: '票据格式不对' };
+  const file = path.join(os.homedir(), '.pitfall-expert', 'outcomes.jsonl');
+  let rows = [];
+  try {
+    rows = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim()).flatMap(l => {
+      try { return [JSON.parse(l)]; } catch { return []; }
+    });
+  } catch { return { ok: false, status: 'missing', error: '没有结果账（outcomes.jsonl）' }; }
+  const row = rows.find(r => r.ticket === ticket);
+  if (!row) return { ok: false, status: 'missing', error: `结果账里没有票据 ${ticket}` };
+  const claims = (row.claims || []).filter(c => c && c.cmd && typeof c.fingerprint === 'string');
+  if (!claims.length) return { ok: false, status: 'missing', error: `票据 ${ticket} 没有绑命令的证据（老式注记式结果无法核指纹）` };
+  const out = [];
+  for (const c of claims) {
+    let actual = '', code = null;
+    try {
+      const r = require('child_process').spawnSync('/bin/sh', ['-c', c.cmd], { encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
+      actual = ((r.stdout || '') + (r.stderr || '')).trim();
+      code = r.status;
+    } catch (e) { actual = String(e && e.message || e); code = null; }
+    const fp = outcomeFingerprint(c.cmd, c.expect || '', code, actual.slice(0, 500));
+    const valid = fp === c.fingerprint;
+    out.push({ claim: c.id, valid, expected: c.fingerprint, actual: fp });
+  }
+  return { ok: out.every(x => x.valid), status: out.every(x => x.valid) ? 'valid' : 'stale', results: out };
+}
+
 // ---------- 主扫描流程 ----------
 
 function scan(task, opts = {}) {
-  const tier = TIERS[opts.tier] ? opts.tier : 'standard';
+  // 两档运行时兼容映射：无参数默认实际走 quick；deep 显式走深审；
+  // 旧 --tier standard 仍被 TIERS 识别为显式指定的旧兼容入口。
+  const tier = TIERS[opts.tier] ? opts.tier : DEFAULT_TIER;
   // 档位来源：显式传了合法值才算 explicit；传了非法值或没传都算 default。
   // 报告头的「定级理由」靠这个区分「调用方定的」和「引擎兜底默认的」——两者责任不同，不能混。
   const tierSource = TIERS[opts.tier] ? 'explicit' : 'default';
-  const requestedDomain = opts.domain || 'auto';
+  let requestedDomain = opts.domain || 'auto';
+  if (LEGACY_DOMAIN_ALIASES[requestedDomain]) requestedDomain = LEGACY_DOMAIN_ALIASES[requestedDomain];
   const { cards, errors: sourceErrors, versions: cardVersions } = loadCards(opts.cardsDir);
 
   const taskTokens = tokenize(task);
@@ -457,7 +654,7 @@ function scan(task, opts = {}) {
     tier,
     tierSource,
     // 档位线索：只作报告头的提示语料，不抬档、不降档，也不改 tier 字段。
-    // tier 由调用方传入（默认 standard），引擎无权替用户定级——这里只说明「若要按 L0 自查，看到什么线索」。
+    // tier 由调用方传入（默认 quick；旧 standard 为兼容入口），引擎无权替用户定级——这里只说明「若要按 L0 自查，看到什么线索」。
     tierHints: {
       irreversible: detectIrreversibleHints(task),
       midzone: detectMidzoneHints(task)
@@ -504,7 +701,7 @@ function scan(task, opts = {}) {
 }
 
 module.exports = {
-  scan, loadCards, recordFeedback, tokenize, scoreCard, detectDomain, triggerVariants,
+  scan, loadCards, recordFeedback, recordAnalogy, recordOutcome, verifyOutcome, outcomeFingerprint, normalizeOutcomeVerdict, tokenize, scoreCard, detectDomain, triggerVariants,
   detectMidzoneHints, detectIrreversibleHints,
-  DOMAINS, TIERS, DEFAULT_CARDS_DIR
+  DOMAINS, TIERS, DEFAULT_TIER, DEFAULT_CARDS_DIR
 };

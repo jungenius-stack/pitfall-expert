@@ -114,3 +114,18 @@ test('只读工具 exit 0 且零输出', () => {
   const r = runHook({ tool_name: 'Read', tool_input: {} }, { PITFALL_HOOK_MODE: 'block' });
   assert.strictEqual(r.status, 0);
 });
+
+test('shadow 模式：硬规则不拦不打印，只记到 shadow 日志', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pitfall-shadow-'));
+  const shadowFile = path.join(tmp, 'hook-shadow.jsonl');
+  const r = runHook(bashCall('rm -rf ./build'), { PITFALL_HOOK_MODE: 'shadow', PITFALL_HOOK_SHADOW_FILE: shadowFile });
+  assert.strictEqual(r.status, 0, 'shadow 模式必须放行');
+  assert.strictEqual((r.stdout || '').trim(), '', 'shadow 模式不打印');
+  assert.strictEqual((r.stderr || '').trim(), '', 'shadow 模式不警告');
+  const lines = fs.readFileSync(shadowFile, 'utf8').trim().split('\n').map(JSON.parse);
+  assert.strictEqual(lines.length, 1);
+  assert.strictEqual(lines[0].mode, 'shadow');
+  assert.strictEqual(lines[0].decision, 'block');
+  assert.ok(lines[0].cards.includes('CODE-006'), '要记下本来会命中的卡');
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

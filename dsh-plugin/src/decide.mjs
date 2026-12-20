@@ -99,11 +99,22 @@ export async function decide(exec, opts = {}) {
   const softRuleCards = [...new Set(d.hits.filter(h => h.tier === 'soft').map(h => h.cardId))];
   const ext = engine.gate.extractTask(call);
 
+  // shadow 模式（2026-12-20 与 hooks/lib/gate.js 对齐）：只记不拦不警告，记到 hook-shadow.jsonl
+  if (mode === 'shadow') {
+    try {
+      const shadowFile = process.env.PITFALL_HOOK_SHADOW_FILE || path.join(os.homedir(), '.pitfall-expert', 'hook-shadow.jsonl');
+      fs.mkdirSync(path.dirname(shadowFile), { recursive: true });
+      const cards = [...new Set((d.hits || []).map(h => h.cardId))];
+      fs.appendFileSync(shadowFile, JSON.stringify({ ts: new Date().toISOString(), event: 'pre-execute', mode, decision: d.decision, cards, tool: toolOf(exec), input: digestOf(ext.task) }) + '\n');
+    } catch (_) { /* shadow 永不阻塞、永不报错 */ }
+    return { action: 'allow', shadow: true };
+  }
+
   if (d.decision === 'block' && mode === 'block') {
     logDecision(logOn, { ts: new Date().toISOString(), event: 'pre-execute', mode, decision: 'hard_block', tool: toolOf(exec), rules: hardCards, input: digestOf(ext.task) });
     return {
       action: 'deny',
-      reason: `踩坑专家·阻断：命中硬拦截规则（${hardCards.join(', ')}）——不可逆/泄密类操作，必须人工确认。被拦内容摘要：${String(ext.task || '').slice(0, 120)}。规则来自坑卡 intercept 字段，可解释可审计；确认无误请人工执行，或设 PITFALL_HOOK_MODE=report 改为只报告。`
+      reason: `踩坑专家·阻断：具体异常——命中硬拦截规则（${hardCards.join(', ')}），这次调用属于不可逆/泄密类操作。后果：执行后收不回。被拦内容摘要：${String(ext.task || '').slice(0, 120)}。行动：先确认目标与备份，再人工执行；或设 PITFALL_HOOK_MODE=report 改为只报告（规则来自坑卡 intercept 字段，可解释可审计）。`
     };
   }
 

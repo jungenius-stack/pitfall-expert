@@ -103,11 +103,18 @@ const TASKS = [
   'review 这个 PR，检查测试是否都绿了',
 ];
 
-for (const tier of ['quick', 'standard', 'deep']) {
-  test(`报告${tier}：四类任务都不出现内部术语`, () => {
+// 两档运行时兼容映射（2026-12-20 第1期 P1-D）：验证无参数 quick、deep 深审、standard 旧兼容入口。
+const REPORT_TIERS = [
+  { label: '默认（无参数）', opts: {} },
+  { label: 'quick', opts: { tier: 'quick' } },
+  { label: 'standard（旧兼容入口）', opts: { tier: 'standard' } },
+  { label: 'deep', opts: { tier: 'deep' } }
+];
+for (const c of REPORT_TIERS) {
+  test(`报告${c.label}：四类任务都不出现内部术语`, () => {
     for (const task of TASKS) {
-      const out = buildReport(scan(task, { tier, cardsDir: REAL_CARDS, source: 'diagnostic' }));
-      assert.deepEqual(findJargon(out), [], `「${task}」的${tier}报告出现内部术语`);
+      const out = buildReport(scan(task, { ...c.opts, cardsDir: REAL_CARDS, source: 'diagnostic' }));
+      assert.deepEqual(findJargon(out), [], `「${task}」的${c.label}报告出现内部术语`);
     }
   });
 }

@@ -221,3 +221,151 @@ test('账本：新旧格式混存不影响统计，统计只读且不输出任�
   assert.equal(weekly.stdout.includes('PRIVATE_TASK_MARKER'),false);
   assert.deepEqual(fs.readFileSync(ledger(home)),before);
 }));
+
+test('结果账：一次 --outcome 记整体 claim，连字符规范化，同票覆盖，关账本不写', () => fixture(home => {
+  const cli = path.join(ROOT, 'engine/src/cli.js');
+  const file = path.join(home, '.pitfall-expert/outcomes.jsonl');
+  const run = (args, env = {}) => spawnSync(process.execPath, [cli, ...args], {
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PITFALL_LEDGER: 'on', ...env }
+  });
+  const readRows = () => fs.readFileSync(file, 'utf8').trim().split('\n').map(JSON.parse);
+
+  // 第一次写：结构为 {ticket, date, claims:[{id, verdict, note, evidence}]}；连字符输入规范化
+  const r1 = run(['--outcome', 'abcdef123456', 'false-alarm', '用户说这个其实是误报']);
+  assert.equal(r1.status, 0, r1.stderr);
+  let rows = readRows();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ticket, 'abcdef123456');
+  assert.match(rows[0].date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(Array.isArray(rows[0].claims) && rows[0].claims.length === 1);
+  assert.deepEqual(rows[0].claims[0], {
+    id: 'SCAN', verdict: 'false_alarm',
+    note: '用户说这个其实是误报', evidence: '用户说这个其实是误报'
+  });
+  assert.equal(Object.hasOwn(rows[0], 'task'), false);
+  assert.equal(Object.hasOwn(rows[0], 'cards'), false, '不伪造卡级数据');
+
+  // 2026-12-20 升级：saved 必须绑证据（--cmd/--expect/--output/--exit），否则拒绝
+  const noEv = run(['--outcome', 'abcdef123456', 'saved']);
+  assert.equal(noEv.status, 1, '无证据的 saved 必须被拒');
+  assert.ok(noEv.stderr.includes('必须绑证据'), noEv.stderr);
+
+  // 同一 ticket 同 claim：覆盖最新结果，不重复计数；带证据时落 fingerprint
+  const firstDate = rows[0].date;
+  const firstTs = rows[0].ts;
+  const r2 = run(['--outcome', 'abcdef123456', 'saved', '--cmd', 'echo ok', '--expect', 'ok', '--output', 'ok', '--exit', '0']);
+  assert.equal(r2.status, 0, r2.stderr);
+  rows = readRows();
+  assert.equal(rows.length, 1, '同票应只留一行');
+  assert.equal(rows[0].date, firstDate, '首次 date 保留');
+  assert.equal(rows[0].ts, firstTs, '首次 ts 保留');
+  assert.ok(rows[0].updatedAt, '覆盖要记 updatedAt');
+  assert.equal(rows[0].claims.length, 1, '同票同 claim 应只留一条 claim');
+  assert.equal(rows[0].claims[0].verdict, 'saved');
+  assert.equal(rows[0].claims[0].cmd, 'echo ok');
+  assert.equal(rows[0].claims[0].expect, 'ok');
+  assert.equal(rows[0].claims[0].output, 'ok');
+  assert.equal(rows[0].claims[0].exitCode, 0);
+  assert.match(rows[0].claims[0].fingerprint, /^[0-9a-f]{16}$/);
+
+  // --verify-outcome：重跑命令指纹一致
+  const v1 = run(['--verify-outcome', 'abcdef123456']);
+  assert.equal(v1.status, 0, v1.stderr + v1.stdout);
+
+  // false-verified 也要绑证据；另一票新增一行
+  const noEv2 = run(['--outcome', 'ffffffffffff', 'false-verified']);
+  assert.equal(noEv2.status, 1, '无证据的 false-verified 必须被拒');
+  const r3 = run(['--outcome', 'ffffffffffff', 'false-verified', '--cmd', 'echo x', '--expect', 'x', '--output', 'x', '--exit', '0']);
+  assert.equal(r3.status, 0, r3.stderr);
+  rows = readRows();
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find(r => r.ticket === 'ffffffffffff').claims[0].verdict, 'false_verified');
+
+  // 篡改证据（改 cmd 不改指纹）→ verify-outcome 必须报 stale
+  const tampered = readRows();
+  const tf = tampered.find(r => r.ticket === 'abcdef123456');
+  tf.claims[0].cmd = 'echo tampered';
+  fs.writeFileSync(file, tampered.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const v2 = run(['--verify-outcome', 'abcdef123456']);
+  assert.equal(v2.status, 1, '篡改后必须 stale');
+  assert.ok(v2.stdout.includes('stale') || v2.stderr.includes('stale'), v2.stdout + v2.stderr);
+
+  // 坏票据 / 坏 verdict：拒绝且不改文件
+  const before = fs.readFileSync(file, 'utf8');
+  assert.equal(run(['--outcome', 'not-a-ticket', 'saved']).status, 1);
+  assert.equal(run(['--outcome', 'abcdef123456', 'bogus']).status, 1);
+  assert.equal(fs.readFileSync(file, 'utf8'), before, '失败调用不应改动文件');
+
+  // --stats 主视图：明确三行 + 样本量/时间窗；不混入 hits 出勤长表
+  scan(home);
+  const stats = run(['--stats'], { PITFALL_LEDGER: 'off' });
+  assert.equal(stats.status, 0, stats.stderr);
+  assert.match(stats.stdout, /^真救场次数：1$/m, stats.stdout);
+  assert.match(stats.stdout, /^假已查证次数：1$/m, stats.stdout);
+  assert.match(stats.stdout, /^误报次数：0$/m, stats.stdout);
+  assert.ok(stats.stdout.includes('样本量：2 条'), stats.stdout);
+  assert.ok(stats.stdout.includes('时间窗：'), stats.stdout);
+  assert.equal(stats.stdout.includes('零命中卡'), false, '默认主视图不展开 hits 出勤长表');
+  assert.equal(stats.stdout.includes('用户说这个其实是误报'), false, '统计不输出注记原文');
+  const full = run(['--stats', '--full'], { PITFALL_LEDGER: 'off' });
+  assert.equal(full.status, 0, full.stderr);
+  assert.ok(full.stdout.includes('零命中卡'), '--full 才展开 hits 调试出勤表');
+}));
+
+test('结果账：PITFALL_LEDGER=off 在独立 HOME 不创建 outcomes.jsonl', () => fixture(homeOn => fixture(homeOff => {
+  const cli = path.join(ROOT, 'engine/src/cli.js');
+  const run = (home, args, env = {}) => spawnSync(process.execPath, [cli, ...args], {
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PITFALL_LEDGER: 'on', ...env }
+  });
+  // HOME A 正常写，确认功能本身可用
+  const on = run(homeOn, ['--outcome', 'abcdef123456', 'saved', '--cmd', 'echo ok', '--expect', 'ok', '--output', 'ok', '--exit', '0']);
+  assert.equal(on.status, 0, on.stderr);
+  assert.ok(fs.existsSync(path.join(homeOn, '.pitfall-expert/outcomes.jsonl')));
+  // HOME B 独立且从未写过；PITFALL_LEDGER=off 必须不创建文件
+  const off = run(homeOff, ['--outcome', 'abcdef123456', 'saved'], { PITFALL_LEDGER: 'off' });
+  assert.equal(off.status, 1);
+  assert.ok(off.stderr.includes('关闭'), off.stderr);
+  assert.equal(fs.existsSync(path.join(homeOff, '.pitfall-expert/outcomes.jsonl')), false, 'off HOME 不得创建 outcomes.jsonl');
+})));
+
+test('类比反查记录：只记票据+卡号，幂等，关账本时不写，统计分开列', () => fixture(home => {
+  const cli = path.join(ROOT, 'engine/src/cli.js');
+  const analogyFile = path.join(home, '.pitfall-expert/analogy.jsonl');
+  const run = (args, env = {}) => spawnSync(process.execPath, [cli, ...args], {
+    encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PITFALL_LEDGER: 'on', ...env }
+  });
+
+  // 第一次写
+  const r1 = run(['--analogy', 'abcdef123456', 'CODE-026', 'CODE-047']);
+  assert.equal(r1.status, 0, r1.stderr);
+  let rows = fs.readFileSync(analogyFile, 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].cards, ['CODE-026', 'CODE-047']);
+  assert.equal(Object.hasOwn(rows[0], 'task'), false);
+
+  // 同一票据重复写：覆盖，不重复计数
+  const r2 = run(['--analogy', 'abcdef123456', 'code-026', 'CODE-026', 'CODE-048']);
+  assert.equal(r2.status, 0, r2.stderr);
+  rows = fs.readFileSync(analogyFile, 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(rows.length, 1, '同一票据应只留一行（幂等）');
+  assert.deepEqual(rows[0].cards, ['CODE-026', 'CODE-048'], '卡号应统一成大写并去重');
+
+  // 坏票据 / 坏卡号 / 没卡号：都拒绝且不写文件
+  const before = fs.readFileSync(analogyFile, 'utf8');
+  assert.equal(run(['--analogy', 'not-a-ticket', 'CODE-026']).status, 1);
+  assert.equal(run(['--analogy', 'ffffffffffff', 'foo-bar']).status, 1);
+  assert.equal(run(['--analogy', 'ffffffffffff']).status, 1);
+  assert.equal(fs.readFileSync(analogyFile, 'utf8'), before, '失败调用不应改动文件');
+
+  // 关账本：不写
+  const off = run(['--analogy', 'ffffffffffff', 'CODE-026'], { PITFALL_LEDGER: 'off' });
+  assert.equal(off.status, 1);
+  assert.equal(fs.readFileSync(analogyFile, 'utf8'), before, 'PITFALL_LEDGER=off 时不应写入');
+
+  // 统计里单独出现「迁移命中」，且与字面命中分开（先扫一次，让 hits.jsonl 存在）
+  scan(home);
+  const stats = run(['--stats'], { PITFALL_LEDGER: 'off' });
+  assert.equal(stats.status, 0, stats.stderr);
+  assert.ok(stats.stdout.includes('迁移命中'), '统计应含迁移命中小节');
+  assert.ok(stats.stdout.includes('CODE-026'));
+}));

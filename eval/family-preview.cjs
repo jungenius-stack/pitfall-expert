@@ -4,6 +4,7 @@ const {buildReport} = require('../engine/src/report');
 const MARK = '<!-- family-preview -->';
 
 function buildFamilyPreview(result, cards) {
+  // 两档运行时后默认档为 quick；本实验仍需旧标准档，调用方（fixture）须显式传 tier:'standard'。
   if (result.tier !== 'standard') throw Error('本实验仅支持standard，其他档位尚未设计展示');
   const byId = new Map();
   for (const c of cards) {

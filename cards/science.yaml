@@ -13,7 +13,7 @@
 version: 0.7.5
 domain: science
 updated: '2026-11-19'
-card_count: 10
+card_count: 9
 cards:
   - id: SCI-001
     title: 训练/测试数据泄漏（验证分数虚高，部署后才崩）
@@ -64,6 +64,7 @@ cards:
       - preprocessing before split
     hazard_type: 逻辑漏洞
     source_ref: PMC2023/Kaggle
+    falsification: 若代码审计确认切分先于一切 fit/transform、所有预处理与特征选择都只在训练折内拟合，打乱 y 重训后分数跌回随机水平，且留出集/新数据表现与验证分数一致 ⇒ 本卡对该管道不适用。
   - id: SCI-002
     title: join 静默行爆炸/行丢失（笛卡尔爆炸与键不匹配静默丢行）
     description: >-
@@ -100,6 +101,7 @@ cards:
       - sql join
     hazard_type: 易错环节
     source_ref: SO-37095161/pandas
+    falsification: 若每个 merge 都带 `validate=` 且通过、join 前后行数与预期一致（无左连行数增长）、键已做 dtype/空格/前导零规范化后不存在重复键笛卡尔积 ⇒ 本卡对该数据管道不适用。
   - id: SCI-003
     title: 同一指标跨看板数字不一致（口径与管道差异）
     description: >-
@@ -138,46 +140,7 @@ cards:
       - 汇报数字
     hazard_type: 隐含前提
     source_ref: reddit-dataanalysis
-  - id: SCI-004
-    title: 时序回测用了未来数据（look-ahead bias 与指标重绘）
-    description: >-
-      回测使用决策时不可得的信息，例如指标引用未来值、归一化利用未来样本，可能使表现虚高、实盘难以复现。
-      最终收盘值出信号并假设以同一收盘价成交时，须另核成交机制；缺乏依据只说明成交假设待核，不自动证明前视泄漏。
-      重绘须区分是否使用未来信息；幸存者偏差是另一类选择偏差，不与前视泄漏混为一病。
-    symptom: 回测收益异常优异；历史指标与实时记录不同；实盘与回测持续背离——均为排查信号，不能单独证明泄漏
-    severity:
-      S: 8
-      O: 4
-      D: 8
-    evidence:
-      source: >-
-        原来源线索：Quantreo 案例、Mike Harris 检测方法、WallStreetMojo 偏差分类、r/algotrading 讨论与 Pine Script 文档。
-        原卡记为量化社区共识；本次未取得这些外部原文，不能据线索确认具体案例、重绘类型或频率；
-        信息可得时间与成交机制需分别核对。
-      level: case
-    endorsement: "邻证范围修正 2026-11-19：https://www.ams.org/notices/201405/rnoti-p458.pdf 与 https://www.davidhbailey.com/dhbpapers/backtest-pseudo.pdf ——据 docs/复盘-二十五条背书-2026-11-16.md，取得 Bailey、Borwein、López de Prado、Zhu 的作者预印本，未取得所挂刊版且未比较版本差异；支持多配置选择的回测过拟合背景，不是前视泄漏或指标重绘的直接证据。本次未重核外部原文。"
-    fix: >-
-      明确每项输入的实际可得时间、信号时点与可执行成交时点。最终收盘值出信号时，不假设可无条件以同一收盘价成交，
-      可采用下一可执行时点或另证成交机制；指标不得引用未来信息。按时间切分并约束预处理拟合范围；标的池另按历史成分核对。
-      延迟成交不能保证消除其他泄漏。
-    verifier: 文字判定表，未实跑回测：将成交延后一根 bar 作敏感性分析；收益变化或实盘背离仅作排查线索，不能据此认定泄漏。逐项核对数据可得时间、特征计算、指标历史改写与订单机制；证实使用决策时不可得的信息或无法成立的成交假设，再记录对应缺陷，不把成交假设失真一律叫前视泄漏。缺时点或执行记录则未判定
-    confidence: backed_by_context
-    pass_k_relevant: true
-    triggers:
-      - 回测
-      - 时序
-      - 量化
-      - backtest
-      - look-ahead
-      - lookahead bias
-      - time series
-      - walk forward
-      - repaint
-      - survivorship bias
-      - trading strategy
-      - forecast evaluation
-    hazard_type: 逻辑漏洞
-    source_ref: quant-consensus
+    falsification: 若每个引用指标都有唯一权威口径定义（过滤条件/时间窗/去重粒度/时区），且两个独立来源交叉核对差值不超过 0.5% ⇒ 本卡对该指标/看板不适用。
   - id: SCI-005
     title: 准确率悖论（不平衡数据：99% 准确率、0 召回的废模型）
     description: >-
@@ -213,6 +176,7 @@ cards:
       - dummy classifier
     hazard_type: 逻辑漏洞
     source_ref: trainindata/MLM
+    falsification: 若同一评估集已同时报告类别分布、dummy 基线、混淆矩阵及 recall/precision/PR-AUC，且高 accuracy 伴随真实正类被实际识别（recall 非零，漏报/误报成本已对照任务要求）⇒ 本卡对该评估不适用。
   - id: SCI-006
     title: LLM 直接给事实一致性打分，与人类标注无显著相关
     description: "GPT-4 与 PaLM-2 直接为摘要的事实一致性打分时，分数与人类标注无显著相关。事实性判断应转为 QA 分解或可验证检查，而不是整体印象打分。"
@@ -239,6 +203,7 @@ cards:
       - claims check
     hazard_type: 事实性陷阱
     source_ref: 用户DeepDive-判断可靠性-2026-10-15
+    falsification: 若在该任务/模型上整体一致性打分与人工标注显著相关（达到预先设定的相关阈值），且抽查 3 条「AI 判一致」的声明逐条对照原文均属实 ⇒ 本卡对该模型/任务不适用。
   - id: SCI-007
     title: 表格取值错位——返回的是另一个真实单元格的值（对账查不出）
     description: "复杂表格推理约为人类一半水平（TableBench, AAAI 2025：人类 85.91%〔官方榜逐字验真〕vs 最强裸模型约 42–51〔arXiv v2 Table 3，TCoT/SCoT/PoT 三口径区间〕；2026 年带工具的 agent 系统已近追平〔官方榜首 84.62〕——坑集中在裸模型直读场景）。金融电子表格按操作类型分层（FinSheet-Bench，2026-10-26 直达验真）：简单查找恰是最稳环节（全模型 89.1%），崩塌在复杂聚合 53.7%/计数 41.7%/排序 37.5%，大型复杂版式再砍半（最大表 48.6% vs 最简 86.2%）——错误集中在复合操作与大表，不在简单查找。关键失败形态：错位错误（取错行/错列）产出的是「真实存在的另一个单元格的值」——数值合法、量纲正确、确实在表里，人工抽查对账极难发现。"
@@ -269,6 +234,7 @@ cards:
       - table lookup
     hazard_type: 常见错误
     source_ref: AMiner定量报告二.2节-2026-10-17
+    falsification: 若从表格取数的样本逐条核对坐标声明（第 i 行第 j 列）均命中原表，且在聚合/大表任务上未出现取到相邻真实单元格值的错位 ⇒ 本卡对该表格/任务不适用。
   - id: SCI-008
     title: 图表问答取值不可靠（矛盾不拒答；推理性问题接近半错）
     description: >-
@@ -313,6 +279,7 @@ cards:
       - trend from the chart
     hazard_type: 常见错误
     source_ref: AMiner定量报告二节-2026-10-17（原 SCI-011 并入）
+    falsification: 若掩码回填 3 个锚点全对、混入「图中不存在」的提问时模型明确拒答或指出不存在、抽 3 个锚点值人工读图全对、同图改配色或加噪重问答案不变 ⇒ 本卡对该模型/数据源不适用。
   - id: SCI-009
     title: 统计检验选错但算得无懈可击（适用性错误：「正确执行的错误检验」）
     description: "LLM 的统计错误结构与人类互补：模型主要犯适用性错误——检验前提不满足仍套用（非独立样本用独立 t 检验、忽略多重比较），人类主要犯任务混淆错误（StatQA, NeurIPS 2024 D&B，11,623 例，GPT-4o 最好约 64.83%——bib 作者全，数字待补验）。最险处：选错口径后的执行流程（公式、代码、p 值）往往完全正确——一个「算得无懈可击的错误检验」。教科书式简单 vignette 上选对率高（Mondal 2024，旁证），制造「方法选择已可靠」的错觉，但复测信度不稳（Bard 重测相关 r=-0.22）。"
@@ -345,6 +312,7 @@ cards:
       - significance testing
     hazard_type: 常见错误
     source_ref: AMiner定量报告四.1节-2026-10-17
+    falsification: 若模型先输出并对照本数据核过独立性/分布/方差齐性/多重比较/单双侧清单，异源第二模型独立选型一致，且 p 值与独立复算相符 ⇒ 本卡对该分析不适用。
   - id: SCI-010
     title: 统计方法名说对了、命令参数是错的（概念性失配改变结论）
     description: "32 个统计例题上模型检验识别全对，但生成的 Stata 命令中最高 12.5% 是会改变结论的概念性失配（CMM），集中在 Friedman 检验、重复测量 ANOVA、典型相关、因子分析（Sebo & Wang, Intern Emerg Med 2026，PubMed 41746546 实名验真，数字为正文级）。人类复核看到「方法名说对了」就放行，不再逐参数核对——方法名正确掩盖参数层错误。与 SCI-009 分层：那张是选型层，这张是执行层。"
@@ -373,3 +341,4 @@ cards:
       - 帮我写统计分析代码
     hazard_type: 常见错误
     source_ref: AMiner定量报告四.2节-2026-10-17
+    falsification: 若模型生成的统计命令在均值为零的合成数据上 dry-run 不报出虚假显著（假阳性率不超名义水平），且逐参数对照 R/Stata 官方文档无语义不符 ⇒ 本卡对该命令/模型不适用。

@@ -5,6 +5,7 @@
  */
 
 const { DOMAINS, TIERS, detectIrreversibleHints } = require('./scanner');
+const { runnableFor } = require('./runnable-verifiers');
 
 const CONFIDENCE_LABEL = {
   backed_by_context: '卡库标为"有依据"（不是本次任务已验证）',
@@ -170,13 +171,15 @@ function oneLiner(card) {
 function scanDepthLine(r) {
   const hints = (r.tierHints && r.tierHints.irreversible) || [];
   if (r.tier === 'quick') {
-    let s = '- 这次给了什么：只做快速过一遍，**没有给检查办法**——所有可疑项都列在下面，需要怎么查得你自己想';
-    if (hints.length) s += `。⚠️ 但你这条任务里有「${hints.map(h => h.label).join('、')}」，这种活值得再扫一次拿检查清单（加 \`--tier standard\`）`;
+    // 两档运行时：未指定 --tier 时默认实际走 quick；显式 --tier quick 也走这里。
+    const defaultNote = r.tierSource === 'default' ? '（未指定 --tier，默认走快速过一遍）' : '';
+    let s = `- 这次给了什么：只做快速过一遍${defaultNote}，**没有给检查办法**——所有可疑项都列在下面，需要怎么查得你自己想`;
+    if (hints.length) s += `。⚠️ 但你这条任务里有「${hints.map(h => h.label).join('、')}」，这种活值得再扫一次拿检查清单（加 \`--tier deep\`）`;
     return s;
   }
   const base = r.tier === 'deep'
     ? '- 这次给了什么：报告 + 待办检查清单 + 先查哪条的排序 + 对抗追问（检查由你执行，本引擎不代跑）'
-    : '- 这次给了什么：报告 + 待办检查清单（检查由你执行，本引擎不代跑）';
+    : '- 这次给了什么：报告 + 待办检查清单（旧兼容入口：--tier standard 仍可用，行为同旧标准档；检查由你执行，本引擎不代跑）';
   if (!hints.length) {
     return `${base}。任务里没出现「不可逆动作」类的词，所以按最少打扰的方式给你——**但这不代表安全**：最坏会改坏什么，还得你自己过一遍`;
   }
@@ -195,7 +198,11 @@ function scanDepthLine(r) {
  */
 function feedbackHint(r) {
   if (!r.ticket) return null; // 无票据就没法回填，不提示（否则用户做了也记不上）
-  return `- 这份报告有用吗？有用就跑 \`--feedback-ok ${r.ticket}\`，没用跑 \`--feedback-no ${r.ticket}\`（只记一次，不含任务内容）`;
+  const lines = [];
+  lines.push(`- 这份报告有用吗？有用就跑 \`--feedback-ok ${r.ticket}\`，没用跑 \`--feedback-no ${r.ticket}\`（只记一次，不含任务内容）`);
+  // 2026-12-20 第二步：报告主动给「后来救到你没」的入口——结果账不能只靠用户自己想起。
+  lines.push(`- 这条后来救到你没？按报告真拦住了事就跑 \`--outcome ${r.ticket} saved --cmd \"<命令>\" --expect \"<预期输出>\" --output \"<实际输出>\" --exit 0\`（要绑命令指纹，光写一句「救了我」不算数）；误报了跑 false-alarm；把没查的说成查过跑 false-verified（同样要绑证据）`);
+  return lines.join('\n');
 }
 
 /**
@@ -265,6 +272,12 @@ function cardEntry(s, actionKeys, opts = {}) {
     const urls = [...new Set(String(c.endorsement).match(/https?:\/\/[^\s<>"\u3000-\u303f\u4e00-\u9fff—]+/g) || [])];
     lines.push(`- 补充出处线索（本次未核读，相关性待核）：${urls.length ? urls.join('；') : '卡库有补充背书记录，但未提取到可追溯网址'}；不据此认可整卡主张`);
   }
+  const rv = runnableFor(c.id);
+  if (rv && rv.cmd) {
+    lines.push(`- 可直接跑（只读，复制改目标即可）：\`${rv.cmd}\` — ${rv.note}`);
+  } else if (rv) {
+    lines.push(`- 这条没有可复制命令：${rv.note}`);
+  }
   if (c.pass_k_relevant) lines.push('- ⚠️ 这类坑一次通过不算数，至少跑 3 次看结果稳不稳');
   return lines.join('\n');
 }
@@ -298,7 +311,7 @@ function buildReport(r) {
   if (en) {
     // 卡正文仍为中文；英文对照必须同时说明证据标签与任务验证的区别。
     L.push('');
-    L.push('> **Read this in English**: the card library (129 cards) is originally written in Chinese, so card bodies below stay in Chinese. Structure — `✅ 已查证区` = **verified for this task** (empty: this engine does not execute verifiers); `❓ 未验证区` = **unverified candidates**, including cards labeled backed_by_context; `🚫 盲区` = **declared blind spots**; `验证器清单` = **verifier list** (proposed checks, not executed here). Source links and evidence labels are library metadata, not sources inspected during this scan or proof that a pitfall applies. Field labels: 任务=task, 领域判定=domain routing, 扫描范围=cards scanned, 症状信号=symptom, 规避动作=mitigation, 卡库置信度=library confidence, 为什么列给你=why this card is listed (word match only, not proof it applies).');
+    L.push('> **Read this in English**: the card library (110 cards) is originally written in Chinese, so card bodies below stay in Chinese. Structure — `✅ 已查证区` = **verified for this task** (empty: this engine does not execute verifiers); `❓ 未验证区` = **unverified candidates**, including cards labeled backed_by_context; `🚫 盲区` = **declared blind spots**; `验证器清单` = **verifier list** (proposed checks, not executed here). Source links and evidence labels are library metadata, not sources inspected during this scan or proof that a pitfall applies. Field labels: 任务=task, 领域判定=domain routing, 扫描范围=cards scanned, 症状信号=symptom, 规避动作=mitigation, 卡库置信度=library confidence, 为什么列给你=why this card is listed (word match only, not proof it applies).');
   }
   L.push('');
   // 票据只出现在末尾「这次怎么算出来的」那一块——一份报告只能有一个「- 运行票据：」行，
@@ -504,7 +517,7 @@ function buildReport(r) {
   }
   if (r.tier === 'quick') {
     // 快扫档的边界（2026-11-30 说人话）：不提「档位」，只说你得到了什么、怎么补。
-    L.push(`- 这次没给检查办法：上面 ${matched.length} 项都只是列出来，一项都没验。要具体怎么查，加 \`--tier standard\` 再跑一次。`);
+    L.push(`- 这次没给检查办法：上面 ${matched.length} 项都只是列出来，一项都没验。要具体怎么查，加 \`--tier deep\` 再跑一次。`);
   }
   L.push('');
 
@@ -594,7 +607,7 @@ function buildReport(r) {
   // 用户不需要在开头读这串记号；验票工具在全文里找它，位置无关。
   L.push(`- 任务：⟦TASK⟧${r.task}⟦/TASK⟧`);
   L.push(`- 领域判定：${r.domain ? (DOMAINS[r.domain] || r.domain) : '没判出来'}（把握：${r.domainConfidence}${r.domainBasis ? '；' + r.domainBasis : ''}）`);
-  // 说出这个数字是什么（pstack explain-the-number）：129 是什么、波动在哪、限制是什么
+  // 说出这个数字是什么（pstack explain-the-number）：110 是什么、波动在哪、限制是什么
   L.push(`- 扫了多少：本地卡库 ${r.cardsLoaded} 张，全部过了一遍（${coverageLine(r.coverage)}）。` +
     `这个数只跟你装的是哪个版本的卡库有关，和任务难度无关；**它证明「扫过」，不证明「扫到了」**`);
   L.push('- 扫描方式：拿你这句话去卡库里找字面对得上的条目（只看字面，不做语义推理，也不跑任何检查）');
@@ -623,7 +636,7 @@ function buildFeedback(r, opts = {}) {
   const libVersions = Object.entries(r.cardVersions || {})
     .map(([f, v]) => `${f.replace(/\.ya?ml$/, '')} ${v}`).join(' · ');
   L.push(`- 卡库版本：${libVersions || '未知'}（共 ${r.cardsLoaded} 张）`);
-  L.push(`- 档位：${r.tier}；域判定：${r.domain || '未能判定'}（${r.domainConfidence}）`);
+  L.push(`- 档位：${r.tier}${r.tier === 'standard' ? '（旧兼容入口）' : ''}；域判定：${r.domain || '未能判定'}（${r.domainConfidence}）`);
   L.push(`- 读卡库出错：${r.sourceErrors.length ? r.sourceErrors.map(e => `${e.file}：${e.error}`).join('；') : '无'}`);
   L.push('- 说明：下面这些只是"任务描述里出现了相关词"，没做任何检查；卡库怎么标的不等于这次任务查过了。');
   L.push('');

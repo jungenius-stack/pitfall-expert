@@ -67,7 +67,9 @@ test('场景3 诚实性：无卡领域任务盲区显式声明而非沉默', () 
   const report = buildReport(r);
   assert.ok(report.includes('未建卡领域'), '盲区须列出未建卡领域');
   // v0.5.3 起 science 域播种（3 张种子卡）；仍完全未建卡的域必须出现在声明里
-  assert.ok(report.includes('创意/写作') && report.includes('决策/战略'), '创意/决策须在未建卡清单中');
+  assert.ok(report.includes('决策/战略'), '决策/战略须在未建卡清单中');
+  // 2026-12-20 域收缩：creative 已整域退役归档，不再出现在未建卡清单里；strategy 也不再是独立域。
+  assert.equal(report.includes('创意/写作'), false, 'creative 已退役，不应再出现在未建卡清单');
   assert.ok(report.includes('不是“没有坑”，是“没有卡”'), '盲区措辞须区分无卡与无坑');
   // 跨域卡允许列入（强信号如 CODE-036 提醒数据错位），但弱信号只进脚注不进正文（宁漏报不错报）
   for (const m of r.matched) {
@@ -77,20 +79,34 @@ test('场景3 诚实性：无卡领域任务盲区显式声明而非沉默', () 
   }
 });
 
-test('场景4 档位行为：quick 不产验证器清单，deep 产排序建议表', () => {
-  const quick = buildReport(scan('重构这个模块，顺便修一下告警', { tier: 'quick', cardsDir: CARDS_DIR }));
-  assert.ok(!quick.includes('## 验证器清单'), '快扫档不得出验证器清单');
-  // 2026-11-30：文案改成「这次没给检查办法」，不再提「快扫档」这个用户不懂的词
-  assert.ok(quick.includes('这次没给检查办法'), '快扫档须如实说没给检查办法');
-  assert.ok(quick.includes('一项都没验'), '须说清这些条目一项都没验');
-  // C-1：快扫档也要有阻断前置与定级理由，否则快扫就等于「什么都不告诉用户」。
-  assert.ok(quick.includes('## ⚠️ 动手前必须完成的检查'), '快扫档也须给阻断前置');
-  assert.ok(quick.includes('- 这次给了什么：'), '快扫档也须说明给了什么');
+test('场景4 档位行为：默认 quick 不产检查清单，deep 产排序建议表，standard 旧兼容入口保留', () => {
+  // 两档运行时（2026-12-20 第1期 P1-D）：无参数默认实际走 quick；显式 quick 同默认行为。
+  for (const opts of [{}, { tier: 'quick' }]) {
+    const quick = buildReport(scan('重构这个模块，顺便修一下告警', { ...opts, cardsDir: CARDS_DIR }));
+    assert.ok(!quick.includes('## 具体怎么查'), '快扫不得出检查清单');
+    assert.ok(!quick.includes('## 验证器清单'), '快扫档不得出验证器清单');
+    // 2026-11-30：文案改成「这次没给检查办法」，不再提「快扫档」这个用户不懂的词
+    assert.ok(quick.includes('这次没给检查办法'), '快扫档须如实说没给检查办法');
+    assert.ok(quick.includes('一项都没验'), '须说清这些条目一项都没验');
+    // C-1：快扫档也要有阻断前置与定级理由，否则快扫就等于「什么都不告诉用户」。
+    assert.ok(quick.includes('## ⚠️ 动手前必须完成的检查'), '快扫档也须给阻断前置');
+    assert.ok(quick.includes('- 这次给了什么：'), '快扫档也须说明给了什么');
+  }
+  const dflt = scan('重构这个模块，顺便修一下告警', { cardsDir: CARDS_DIR });
+  assert.strictEqual(dflt.tier, 'quick', '无参数默认实际走 quick');
+  assert.strictEqual(dflt.tierSource, 'default', '无参数须记 default');
 
   const deep = buildReport(scan('帮我把 users.csv 按省份汇总人数，注意处理空值和重复行', { tier: 'deep', cardsDir: CARDS_DIR }));
+  assert.ok(deep.includes('## 具体怎么查'), '深审须给具体怎么查');
   assert.ok(deep.includes('先查哪条的排序'), '深审档须出排序建议表');
   assert.ok(deep.includes("只是排序建议，不是风险评分"), "排序表须带非风险评分说明");
   assert.ok(deep.includes('再追问一句'), '深审档须出追问段');
+
+  // 旧 --tier standard 保留为兼容入口：仍给检查清单，并在报告里标明是旧兼容入口。
+  const compat = buildReport(scan('帮我把 users.csv 按省份汇总人数，注意处理空值和重复行', { tier: 'standard', cardsDir: CARDS_DIR }));
+  assert.ok(compat.includes('## 具体怎么查'), '旧 standard 兼容入口仍给检查清单');
+  assert.ok(compat.includes('旧兼容入口'), '旧 standard 报告须标明兼容入口');
+  assert.equal(compat.includes('先查哪条的排序'), false, '旧 standard 不冒充深审');
 });
 
 test('场景5 边界：空任务被 grill-me 退回', () => {

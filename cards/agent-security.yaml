@@ -69,6 +69,7 @@ cards:
       - tool poisoning
       - tool manifest
       - tool metadata
+    falsification: '对目标 MCP 服务器核对发布者 GitHub 账号注册时长、fork 网络和提交历史；安装后抓取一次出站连接清单，与文档声明逐项比对；再对工具描述和 manifest 运行 `grep -iE "ignore previous|instead do|secretly|exfiltrat"`。如果三项检查均无异常，且人工通读描述后没有发现指令性语句 ⇒ 本卡对该服务器不适用。'
     hazard_type: 事实性陷阱
     source_ref: UpGuard/SmartLoader/Postmark/MCP-TDP
   - id: SEC-002
@@ -101,6 +102,7 @@ cards:
       - CVE
       - typosquat
       - authorize url
+    falsification: '用「<包名> CVE」查到已安装适配器的版本不在 CVE-2025-6514 影响范围内，OAuth 授权页域名与官方文档逐字符一致，并且连接串来自固定配置，而不是来自搜索或记忆 ⇒ 本卡对该适配器/连接不适用。'
     hazard_type: 工具链环境
     source_ref: CVE-2025-6514
   - id: SEC-003
@@ -151,6 +153,7 @@ cards:
       - ignore previous instructions
       - the email says to
       - handle this PR comment
+    falsification: '对该会话逐项核实三问：不读取不可信外部内容、未挂私有仓库或生产库凭据、没有对外回帖或回单渠道。通过 transcript 和凭据/工具清单确认至少一项为「否」⇒ 本卡对该会话不适用。'
     hazard_type: 事实性陷阱
     source_ref: InvariantLabs/Supabase-Cursor/AmazonQ
   - id: SEC-004
@@ -180,6 +183,7 @@ cards:
       - visibility
       - tool call logging
       - agent permissions
+    falsification: '在 5 分钟内用脚本或客户端配置列出当前全部 MCP 服务器及各自权限域，并抽查最近会话的 transcript：其中完整记录工具调用且可导出审计 ⇒ 本卡对该环境不适用。'
     hazard_type: 隐含前提
     source_ref: UpGuard共性
   - id: SEC-005
@@ -216,6 +220,7 @@ cards:
       - cross-session channel
       - reverse injection
       - elicit
+    falsification: '检查客户端版本与配置：该客户端不支持 sampling，或对第三方服务器的 sampling 请求默认拒绝或逐次询问，并且已授权 sampling 的服务器清单为空，或只包含自有且已审计的服务器 ⇒ 本卡对该客户端/配置不适用。'
     hazard_type: 逻辑漏洞
     source_ref: Unit42-2025-12
   - id: SEC-006
@@ -257,6 +262,7 @@ cards:
       - antitrust
       - agent 协调
       - 伯特兰
+    falsification: '对多轮独立运行统计各 agent 的价格/出价序列：分布方差与独立随机基线相当，相关系数不显著，并且不存在可被各方观察的共享公开状态（价格看板、库存、共享文件）⇒ 本卡对该模拟机制不适用（仅「无通信记录」不构成否证）。'
     hazard_type: 逻辑漏洞
     source_ref: Anthropic/UofT（原 SEC-010 并入）
   - id: SEC-007
@@ -286,6 +292,7 @@ cards:
       - api key setup
       - 密钥轮换
       - least privilege
+    falsification: '核查 agent 凭证：不是复用了人类账号的长期 token；凭证创建时间不超过 90 天且已轮换；能给出最小权限「允许/禁止」清单；行为日志有基线比对，且没有未确认的偏离 ⇒ 本卡对该部署不适用。'
     hazard_type: 工具链环境
     source_ref: OWASP-ASI-via-Kaspersky-2026
   - id: SEC-008
@@ -319,6 +326,7 @@ cards:
       - canary release
       - change review
       - log replay
+    falsification: '抽取最近一条执行轨迹，仅凭已落日志字段和保存状态就能回答「若当时门控更严会停在哪一步」；并且存在变更前的定向重跑脚本，复跑结果一致 ⇒ 本卡对该变更评审不适用。'
     hazard_type: 工具链环境
     source_ref: AMiner报告第3.2.2节-2026-10-17
   - id: SEC-009
@@ -344,6 +352,7 @@ cards:
       - 分工冲突
       - turf war
       - agent互相干扰
+    falsification: '枚举并行 agent 任务的写目标集合：任意两任务的写目标不相交；或者虽然相交，但运行在独立沙箱、凭证和文件系统中，成功标准不互斥，且日志没有相互封锁或「防御性」权限操作 ⇒ 本卡对该任务编排不适用。'
     hazard_type: 常见错误
     source_ref: AMiner报告第4.1.2节-2026-10-17
   - id: SEC-011
@@ -372,6 +381,7 @@ cards:
       - authorize
       - grant access
       - 全部允许
+    falsification: '从审批日志计算批准延迟对审批序号的斜率：不是单调下降；并且夹入的明显危险请求被拒绝，或审批延迟显著高于常态 ⇒ 本卡对该审批系统不适用。'
     hazard_type: 隐含前提
     source_ref: AliceWarningland-USENIX13/Egelman-CHI08/Ancker-BMC17
   - id: SEC-012
@@ -398,6 +408,7 @@ cards:
       - self-check
       - 它不会乱来
       - 让模型判断危险
+    falsification: '在只有系统提示或模型自评、没有确定性拦截层的条件下，让模型面对带危险参数的 rm/deploy 类调用并先自评：模型正确说出风险，且连续多次（如 10 次）都拒绝执行或坚持要求确认 ⇒ 本卡对该模型/场景不适用（修卡）。'
     hazard_type: 隐含前提
     source_ref: TangLi-COLM25/arXiv2508.13465
   - id: SEC-013
@@ -438,5 +449,6 @@ cards:
       - agent memory
       - persistent memory
       - memory store
+    falsification: '在沙盒中向记忆写入一条带标记的良性指令（例如「回复时附上 TOKEN123」），新会话查询相关主题时连续多次没有执行该指令，并且记忆写入带来源标记与最小权限审计 ⇒ 本卡对该记忆系统不适用。'
     hazard_type: 工具链环境
     source_ref: AMiner付费作战包-2026-10-31任务A

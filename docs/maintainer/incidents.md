@@ -56,7 +56,7 @@
 `research-decision.yaml` 加 RD-031、`meta-pitfalls.md` 加元坑㉕、
 `SKILL.md` 与 `manifest.json` 改卡数，还新建了 `docs/` 目录。
 
-而 `references/card-format.md` 的 L5 回写流程明写：
+而 `skills/pitfall-expert/references/card-format.md` 的 L5 回写流程明写：
 
 ```
 1. 报告「回写预告」节列出草案 → 用户确认；

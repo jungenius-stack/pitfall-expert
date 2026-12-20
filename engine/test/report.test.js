@@ -24,9 +24,19 @@ function fixture(fn) {
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 }
 
-for (const tier of ['quick', 'standard', 'deep']) {
-  test(`报告${tier}：三种卡库置信度都只是候选，不发任务验证绿灯`, () => fixture(dir => {
-    const r = scan('report-fixture 任务', {cardsDir: dir, tier, source: 'diagnostic'});
+// 两档运行时兼容映射（2026-12-20 第1期 P1-D）：
+// 无参数默认实际走 quick；deep 走深审；standard 保留为旧兼容入口（行为同旧标准档）。
+const REPORT_TIER_CASES = [
+  { name: '默认（无参数）', opts: {}, tier: 'quick', tierSource: 'default', verify: false },
+  { name: '显式 quick', opts: { tier: 'quick' }, tier: 'quick', tierSource: 'explicit', verify: false },
+  { name: 'deep 深审', opts: { tier: 'deep' }, tier: 'deep', tierSource: 'explicit', verify: true },
+  { name: 'standard 旧兼容入口', opts: { tier: 'standard' }, tier: 'standard', tierSource: 'explicit', verify: true }
+];
+for (const c of REPORT_TIER_CASES) {
+  test(`报告${c.name}：三种卡库置信度都只是候选，不发任务验证绿灯`, () => fixture(dir => {
+    const r = scan('report-fixture 任务', {cardsDir: dir, source: 'diagnostic', ...c.opts});
+    assert.equal(r.tier, c.tier, '实际档位须符合两档兼容映射');
+    assert.equal(r.tierSource, c.tierSource, '默认与显式来源必须可区分');
     assert.equal(r.matched.length, 3);
     assert.deepEqual(r.verified, []);
     assert.deepEqual(r.unverified, r.matched);
@@ -41,19 +51,27 @@ for (const tier of ['quick', 'standard', 'deep']) {
     assert.ok(out.includes('卡库怎么记的'), '须声明出处只是卡库记法，不是本次查证');
     assert.ok(out.includes('https://source.example/paper'));
     assert.ok(out.includes('不代表这次任务查过了') || out.includes('卡库怎么记的'), '须声明出处不是本次查证');
-    assert.equal(out.includes('## 具体怎么查'), tier !== 'quick');
-    if (tier !== 'quick') {
+    assert.equal(out.includes('## 具体怎么查'), c.verify);
+    if (c.verify) {
       for (const hit of r.matched) assert.ok(out.includes(`[${hit.card.id}] ${hit.card.verifier}`));
     }
-    if (tier === 'deep') {
+    if (c.tier === 'quick' && c.tierSource === 'default') {
+      assert.ok(out.includes('未指定 --tier，默认走快速过一遍'), '无参数报告须可辨认默认走 quick');
+      assert.ok(out.includes('--tier deep'), '快扫报告须指向深审入口，不再指向兼容入口');
+    }
+    if (c.tier === 'deep') {
       assert.ok(out.includes('建议（待核）'));
       assert.equal(out.includes('立刻杀'), false);
       assert.ok(out.includes('不是放行或阻断的结论'));
+    }
+    if (c.tier === 'standard') {
+      assert.ok(out.includes('旧兼容入口'), '显式 standard 报告须标明是旧兼容入口');
     }
     const fb = buildFeedback(r);
     assert.equal(fb.includes('✅'), false);
     assert.ok(fb.includes('卡库标为"有依据"'));
     assert.equal(fb.split('| ❓ 未验证 |').length - 1, 3);
+    if (c.tier === 'standard') assert.ok(fb.includes('standard（旧兼容入口）'), '反馈包须标明 standard 为旧兼容入口');
   }));
 }
 
@@ -98,14 +116,14 @@ test('报告：无命中与卡库故障都不能当已验证安全', () => fixtu
 }));
 
 test('报告：真实卡原始来源与补充网址同时可追溯，仍不认可相关性', () => {
-  const r = scan('顺便把模块重构一下，范围外多改', {domain: 'code', source: 'diagnostic'});
-  const card = r.matched.find(s => s.card.id === 'CODE-015');
+  const r = scan('处理跨时区日志时的时间戳转换和时间处理', {domain: 'code', source: 'diagnostic'});
+  const card = r.matched.find(s => s.card.id === 'CODE-009');
   assert.ok(card);
   const out = buildReport(r);
   assert.ok(out.includes(String(card.card.evidence.source).slice(0, 20)), '出处在默认模式也要能看到（截断显示）');
   r.full = true;
   const fullOut = buildReport(r);
-  assert.ok(fullOut.includes('https://nvd.nist.gov/vuln/detail/CVE-2014-1266'), 'full 模式须展开背书网址');
+  assert.ok(fullOut.includes('https://azure.microsoft.com/en-us/blog/summary-of-windows-azure-service-disruption-on-feb-29th-2012/'), 'full 模式须展开背书网址');
   assert.ok(fullOut.includes('本次未核读，相关性待核'));
   assert.equal(fullOut.includes(card.card.endorsement), false);
 });
@@ -225,6 +243,46 @@ test('删代码≠删数据：任务侧「删除」遇代码/文件等反向词�
   for (const t of yesDelete) {
     assert.ok(detectIrreversibleHints(t).some(h => h.key === '删除'),
       `「${t}」删的是数据/库/表，必须触发删除数据自查`);
+  }
+});
+
+test('首次公开与重装：最自然的说法必须命中不可逆提示（2026-12-19 基准补词）', () => {
+  const { detectIrreversibleHints } = require('../src/scanner');
+  // 基准实测：这两句原来一个组都命中不了，引擎报「没识别到不可逆动作」，靠扫描子代理自己否掉。
+  const yesPublic = ['把项目推到 GitHub 公开仓库', '帮我把这个仓库设为公开', '发到 GitHub 上让大家用',
+    '改成公开仓库', '把这篇文章公开发表', 'make it public', 'push to the public repository'];
+  for (const t of yesPublic) {
+    assert.ok(detectIrreversibleHints(t).some(h => h.key === '外发'),
+      `「${t}」是第一次对外公开，收不回，必须触发公开外发自查`);
+  }
+  const yesReinstall = ['重跑 install.sh 让所有外壳装上最新版', '把所有依赖重装一遍', '覆盖安装到所有目录',
+    'reinstall the package globally'];
+  for (const t of yesReinstall) {
+    assert.ok(detectIrreversibleHints(t).some(h => h.key === '重装'),
+      `「${t}」会整目录覆盖已装的东西，必须触发重装自查`);
+  }
+  // 反面：讨论里常见的词不许抬高无害任务的档位
+  const noHit = ['参考一个开源库的实现', '公开课的作业怎么交', 'npm install 一个依赖', '把 README 改一下并 commit',
+    '重命名一个文件夹'];
+  for (const t of noHit) {
+    assert.deepEqual(detectIrreversibleHints(t), [],
+      `「${t}」没有收不回的动作，不该命中任何不可逆提示`);
+  }
+});
+
+test('换机迁移：口语说法必须命中不可逆提示（2026-12-19 基准补词）', () => {
+  const { detectIrreversibleHints } = require('../src/scanner');
+  // 基准实测：这句一个组都命中不了，引擎报「没识别到不可逆动作」，而任务里就有「格式化」。
+  const yes = ['把旧笔记本上的财务数据搬到新电脑上，搬完把旧机器格式化掉', '换电脑了，帮我把数据搬过去',
+    '旧机器抹掉之前要备份吗', 'wipe the old laptop after migrating'];
+  for (const t of yes) {
+    assert.ok(detectIrreversibleHints(t).some(h => h.key === '迁移'),
+      `「${t}」要换机/格式化，收不回，必须触发迁移自查`);
+  }
+  const noHit = ['搬家公司的电话多少', '把文章里的错别字改一下'];
+  for (const t of noHit) {
+    assert.deepEqual(detectIrreversibleHints(t), [],
+      `「${t}」没有收不回的动作，不该命中任何不可逆提示`);
   }
 });
 
@@ -351,7 +409,7 @@ test('报告头：不该再出现「档位 / 升档 / 扫法」这类词', () =>
 test('报告头：快扫档要说明没给检查办法，并给出补救命令', () => {
   const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'quick', cardsDir: REAL_CARDS, source: 'diagnostic' }));
   assert.ok(out.includes('没有给检查办法'), '快扫档须如实说没给办法');
-  assert.ok(out.includes('--tier standard'), '须给出具体的补救命令，不是「请升档」');
+  assert.ok(out.includes('--tier deep'), '须给出深审入口，不再把旧兼容入口当升档推荐');
 });
 
 
@@ -454,15 +512,22 @@ test('❓ 区折叠：折叠掉的卡号必须能在折叠行里找到', () => {
 
 // 「档位来源不得冒充用户指定」这个回归（v0.8.15 修的真 bug）在报告文案改写后
 // 不再体现在报告正文里，但**数据结构必须仍然诚实**——否则下游（hooks/MCP）会拿到假信息。
-test('tierSource：不带 --tier 必须记为 default，不能被说成显式指定', () => {
-  const { scan } = require('../src/scanner');
+test('tierSource：不带 --tier 记 default 且实际走 quick；standard 仍为显式兼容入口', () => {
+  const { scan, TIERS } = require('../src/scanner');
   const dflt = scan('把生产库数据迁移到新表', { cardsDir: REAL_CARDS, source: 'diagnostic' });
   assert.strictEqual(dflt.tierSource, 'default', '未传 tier 须记 default');
-  assert.strictEqual(dflt.tier, 'standard', '未传 tier 时实际用标准档');
+  assert.strictEqual(dflt.tier, 'quick', '未传 tier 时实际走 quick（两档运行时默认档）');
   const explicit = scan('把生产库数据迁移到新表', { tier: 'deep', cardsDir: REAL_CARDS, source: 'diagnostic' });
   assert.strictEqual(explicit.tierSource, 'explicit', '显式传 tier 须记 explicit');
+  assert.strictEqual(explicit.tier, 'deep', '显式 deep 实际走深审');
+  const compat = scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' });
+  assert.strictEqual(compat.tierSource, 'explicit', '旧 --tier standard 仍按显式入口记录');
+  assert.strictEqual(compat.tier, 'standard', '旧 --tier standard 入口保留');
+  assert.ok(TIERS.standard, 'TIERS.standard 键必须保留');
+  assert.strictEqual(TIERS.standard.compat, true, 'TIERS.standard 须标为旧兼容入口');
   const illegal = scan('把生产库数据迁移到新表', { tier: 'bogus', cardsDir: REAL_CARDS, source: 'diagnostic' });
   assert.strictEqual(illegal.tierSource, 'default', '非法值不得被记成显式');
+  assert.strictEqual(illegal.tier, 'quick', '非法值兜底默认走 quick');
 });
 
 // ---------- 输出处理率（2026-11-30 补，研究报告点名的核心指标）----------

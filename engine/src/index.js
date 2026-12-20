@@ -40,7 +40,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     description: '踩坑专家扫描引擎：在 AI 执行任务之前，对该任务做系统性风险预判。' +
       '按领域坑卡库逐条对照，输出三块内容：查过什么（本次为空，引擎不跑检查）、需要你查什么（按字面筛出的候选）、这次看不到什么（盲区），外加一份待执行的检查清单。' +
-      '卡库覆盖七域：代码、数学、调研/决策、Agent 安全、科学/ML、创意写作、战略；' +
+      '卡库覆盖五域：代码、数学、调研/决策、Agent 安全、科学/ML（旧 strategy/creative 已退役归档）；' +
       '没有坑卡的领域（决策/战略、元任务）会在「这次看不到什么」里明说。' +
       '当用户要求“踩坑/避坑/预判风险/动手前先查坑/premortem”，或任何任务执行前的风险审查场景时使用。',
     inputSchema: {
@@ -54,15 +54,15 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           type: 'string',
           enum: ['auto', ...Object.keys(DOMAINS)],
           default: 'auto',
-          description: '任务领域；auto = 自动判定。已建卡七域：code/math/research-decision/agent-security/' +
-            'science/creative/strategy。未建卡领域（decision/meta）也可指定，' +
+          description: '任务领域；auto = 自动判定。已建卡五域：code/math/research-decision/agent-security/' +
+            'science（旧 strategy→research-decision、creative→science 别名仍认）。未建卡领域（decision/meta）也可指定，' +
             '此时本域无卡可对照，会在「这次看不到什么」里明说'
         },
         tier: {
           type: 'string',
           enum: ['quick', 'standard', 'deep'],
-          default: 'standard',
-          description: '扫描深度：quick=快速过一遍（只列候选，不给检查办法）；standard=标准（给报告+待执行检查清单）；deep=深审（再加风险排序和对抗追问）'
+          default: 'quick',
+          description: '扫描深度（两档运行时）：quick=快速过一遍（默认，只列候选，不给检查办法）；deep=深审（报告+待执行检查清单+风险排序和对抗追问）；standard=旧兼容入口（保留旧标准档行为，不建议新调用方使用）'
         },
         cards_dir: {
           type: 'string',
@@ -75,19 +75,49 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           description: 'Report language hint. zh (default) = header as-is. en = prepend an ' +
             'English field-glossary so non-Chinese speakers can locate the verified / ' +
             'unverified / blind-spot sections. Card bodies stay Chinese because the ' +
-            '129-card library is written in Chinese.'
+            '110-card library is written in Chinese.'
         }
       },
       required: ['task']
+    }
+  }, {
+    name: 'record_outcome',
+    annotations: {
+      title: '记录扫描结果账（saved/false-alarm/false-verified/missed）',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    },
+    description: '记录一次扫描的后续结果（结果账 outcomes.jsonl，本机）：saved=真拦住了事；false-alarm=误报；false-verified=把没查的说成查过；missed=漏报。saved/false-verified 必须绑证据（cmd/expect/output/exit_code），落 16 位指纹。不存任务原文；PITFALL_LEDGER=off 时不写。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', description: '扫描报告的 12 位运行票据' },
+        verdict: { type: 'string', enum: ['saved', 'false-alarm', 'false-verified', 'missed'] },
+        note: { type: 'string', description: '可选注记（≤200 字）' },
+        cmd: { type: 'string', description: 'saved/false-verified 必填：复现那条检查的命令' },
+        expect: { type: 'string', description: '预期输出（可选）' },
+        output: { type: 'string', description: 'saved/false-verified 必填：实际输出（不要放凭据）' },
+        exit_code: { type: 'number', description: 'saved/false-verified 必填：命令退出码' }
+      },
+      required: ['ticket', 'verdict']
     }
   }]
 }));
 
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const args = (req.params && req.params.arguments) || {};
+  if (req.params && req.params.name === 'record_outcome') {
+    const { recordOutcome } = require('./scanner');
+    const r = recordOutcome(args.ticket, args.verdict, args.note, { cmd: args.cmd, expect: args.expect, output: args.output, exitCode: args.exit_code });
+    if (!r.ok) return { content: [{ type: 'text', text: `结果未记录：${r.error}` }], isError: true };
+    return { content: [{ type: 'text', text: `已记录结果：${args.ticket} → ${r.verdict}${r.updated ? '（覆盖旧结果）' : ''}${r.fingerprint ? ` · 指纹 ${r.fingerprint}` : ''}` }] };
+  }
   const { task, domain = 'auto', cards_dir, lang = 'zh' } = args;
   // tier 不能给默认值再往下传：MCP 的 schema 默认值只有客户端会填，
-  // 若这里兜成 'standard'，引擎会把「没人指定」记成「调用方显式指定」，定级理由即失真。
+  // 若这里兜成 'quick' 或 'standard'，引擎会把「没人指定」记成「调用方显式指定」；
+  // 不传 tier 时引擎按 DEFAULT_TIER=quick 处理。
   const tier = args.tier;
 
   // grill-me：需求是糊的 → 立刻退回（方法论 SOP 第 1 步）

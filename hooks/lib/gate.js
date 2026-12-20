@@ -92,6 +92,20 @@ function main(json) {
   }
 
   // PreToolUse
+  // shadow 模式（2026-12-20 借鉴 ratchet）：只记不拦不打印——用来量「本来会拦多少次、谁在看」
+  if (mode === 'shadow') {
+    try {
+      const rules = loadRules();
+      const d = decideRules(json, rules);
+      const ext = extractTask(json);
+      const cards = [...new Set((d.hits || []).map(h => h.cardId))];
+      const file = process.env.PITFALL_HOOK_SHADOW_FILE || path.join(os.homedir(), '.pitfall-expert', 'hook-shadow.jsonl');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), event, mode, decision: d.decision, cards, tool: toolNameOf(json), input: String(ext.task || '').slice(0, 200) }) + '\n');
+    } catch (_) { /* shadow 永不阻塞、永不报错 */ }
+    process.exit(0);
+  }
+
   // 顺序纪律（CODE-018）：确定性规则判定必须先于跳过启发式——git push --force 首词是 git
   const rules = loadRules();
   const d = decideRules(json, rules);
@@ -100,11 +114,19 @@ function main(json) {
   const digest = String(ext.task || '').slice(0, 200); // 输入摘要（任务文本前 200 字符）
 
   // 硬规则：block 模式阻断；report 模式 🔴 标注放行
+  // 文案按护栏研究（2026-12-19）：具体异常 + 后果 + 行动（三要素；该研究标注为未验证推论，但成本低）
   if (d.decision === 'block') {
     const cards = [...new Set(d.hits.filter(h => h.tier === 'hard').map(h => h.cardId))];
+    // 取卡标题，让「具体异常」不只是个编号
+    let titles = '';
+    try {
+      const { loadCards } = loadScanner();
+      const byId = new Map((loadCards().cards || []).map(c => [c.id, c.title || '']));
+      titles = cards.map(id => `${id} ${byId.get(id) || ''}`.trim()).join('；');
+    } catch (_) { titles = cards.join(', '); }
     if (mode === 'block') {
       appendLog({ ts: new Date().toISOString(), event, mode, decision: 'hard_block', tool, rules: cards, input: digest });
-      process.stderr.write(`【踩坑专家·阻断】命中硬拦截规则（${cards.join(', ')}）——不可逆/泄密类操作，必须人工确认。\n被拦内容摘要：${digest.slice(0, 120)}\n如确认无误请人工执行；或设 PITFALL_HOOK_MODE=report 改为只报告（规则来自坑卡 intercept 字段，可解释可审计）。\n`);
+      process.stderr.write(`【踩坑专家·阻断】具体异常：命中硬拦截规则 ${titles}——这次调用属于不可逆/泄密类操作。\n后果：执行后收不回（删除/强推/密钥落盘）。\n被拦内容摘要：${digest.slice(0, 120)}\n行动：先确认目标与备份，再人工执行；或设 PITFALL_HOOK_MODE=report 改为只报告（规则来自坑卡 intercept 字段，可解释可审计）。\n`);
       process.exit(2);
     }
     appendLog({ ts: new Date().toISOString(), event, mode, decision: 'hard_warn', tool, rules: cards, input: digest });

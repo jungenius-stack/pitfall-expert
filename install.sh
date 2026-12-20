@@ -58,7 +58,8 @@ install_agent_def() {
   esac
   if [ -n "$_ov" ]; then
     _tmp="$_dir/${AGENT_NAME}.md.new"
-    sed "s|^model: .*|model: $_ov|" "$_src" > "$_tmp" || { rm -f "$_tmp"; return 0; }
+    # ZCode 不认 effort 键（结构校验静默丢弃），档位已写进 model 行的 $level 后缀——顺手删掉死键，免得两边打架
+    sed -e "s|^model: .*|model: $_ov|" -e "/^effort: .*/d" "$_src" > "$_tmp" || { rm -f "$_tmp"; return 0; }
     _src="$_tmp"
   fi
   if [ -f "$_dir/${AGENT_NAME}.md" ] && cmp -s "$_src" "$_dir/${AGENT_NAME}.md"; then

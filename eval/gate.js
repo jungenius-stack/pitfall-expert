@@ -32,11 +32,9 @@ const { DOMAINS } = require(path.join(ROOT, 'engine', 'src', 'scanner.js'));
 const DOMAIN_KEYS = {
   code: 'code',
   'agent-security': 'security',
-  creative: 'creative',
   math: 'math',
   'research-decision': 'rd',
   science: 'science',
-  strategy: 'strategy',
 };
 
 function scanOnce(text) {

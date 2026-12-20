@@ -21,7 +21,7 @@ function fixture(fn) {
 }
 for (const c of cases) {
   test(`母子预览：${c.label}，不改召回、不删正文及验证器`, () => fixture((dir, lib) => {
-    const r = scan(c.task, {cardsDir: dir, source: 'diagnostic'});
+    const r = scan(c.task, {tier: 'standard', cardsDir: dir, source: 'diagnostic'});
     assert.deepEqual(r.matched.map(s => s.card.id), c.expected);
     const snapshot = JSON.stringify(r);
     const {baseline, candidate} = buildFamilyPreview(r, r.matched.map(s => s.card).concat(lib.filter(c => !r.matched.some(s => s.card.id === c.id))));
@@ -56,7 +56,7 @@ for (const c of cases) {
 }
 
 test('母子预览：关系缺父、自指、链环、重复ID及空父显式拒绝', () => fixture((dir, lib) => {
-  const r = scan('familymechanism familyscenario', {cardsDir: dir, source: 'diagnostic'});
+  const r = scan('familymechanism familyscenario', {tier: 'standard', cardsDir: dir, source: 'diagnostic'});
   const variants = [
     [cs => {cs[1].parent = 'MISSING';}, /仅支持父存在/],
     [cs => {cs[1].parent = cs[1].id;}, /仅支持父存在/],
@@ -73,7 +73,7 @@ test('母子预览：关系缺父、自指、链环、重复ID及空父显式拒
 }));
 
 test('母子预览：缺命中卡、重复命中、伪标题或分区边界均拒绝', () => fixture(dir => {
-  const r = scan('familymechanism familyscenario', {cardsDir: dir, source: 'diagnostic'});
+  const r = scan('familymechanism familyscenario', {tier: 'standard', cardsDir: dir, source: 'diagnostic'});
   const lib = r.matched.map(s => s.card);
   assert.throws(() => buildFamilyPreview(r, []));
   for (const tier of ['quick', 'deep']) assert.throws(() => buildFamilyPreview({...r, tier}, lib));
@@ -86,14 +86,14 @@ test('母子预览：缺命中卡、重复命中、伪标题或分区边界均�
 }));
 
 test('母子预览：多个同母子卡检查各保留，空命中不发安全结论', () => fixture(dir => {
-  const r = scan('familymechanism familyscenario', {cardsDir: dir, source: 'diagnostic'});
+  const r = scan('familymechanism familyscenario', {tier: 'standard', cardsDir: dir, source: 'diagnostic'});
   const extra = {...r.matched[1].card, id: 'FX-SECOND', verifier: '第二子卡专属检查，不可合并删除。'};
   const lib = [...r.matched.map(s => s.card), extra];
   const extended = {...r, matched: [...r.matched, {...r.matched[1], card: extra}]};
   const {baseline, candidate} = buildFamilyPreview(extended, lib);
   assert.equal(stripPreview(candidate), baseline);
   assert.ok(candidate.includes(extra.verifier));
-  const empty = scan('unrelatedtoken', {cardsDir: dir, source: 'diagnostic'});
+  const empty = scan('unrelatedtoken', {tier: 'standard', cardsDir: dir, source: 'diagnostic'});
   const out = buildFamilyPreview(empty, lib);
   assert.equal(out.candidate, out.baseline);
   assert.ok(out.candidate.includes('不等于任务没有风险'));

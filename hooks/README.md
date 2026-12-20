@@ -44,7 +44,7 @@ v0.7.8 曾写「自动注册留待一周真机数据后决定」；该决定于 
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PITFALL_HOOK_MODE` | `report` | report=先报告后放行（默认）；block=硬规则命中才拦 |
+| `PITFALL_HOOK_MODE` | `report` | report=先报告后放行（默认）；block=硬规则命中才拦；shadow=只记不拦不打印（记到 `hook-shadow.jsonl`，用来量本来会拦多少） |
 | `PITFALL_HOOK_TIER` | `quick` | 扫描档位，控时延；报告内容完整审查请用 skill 升档 |
 | `PITFALL_HOOK_DISABLE` | `0` | 1= kill switch，全部放行 |
 | `PITFALL_HOOK_LOG` | `0` | 1= 拦截日志（本地 JSONL，默认关；与默认开启的引擎命中账本独立，见下节） |

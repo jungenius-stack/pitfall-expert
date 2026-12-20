@@ -27,7 +27,7 @@ updated: '2026-12-13'
 # card_count 是元数据，不是校验依据（引擎以 cards 数组实数为准）。
 # 2026-11-29 修：0.8.12 加 CODE-055/056/057 时漏改此处，导致 card_count 50 ≠ 实际 53，
 # 同步器与市场打包脚本按此求和会打印错误总数（125 而非 128）。本行只改数字，未动任何卡内容。
-card_count: 54
+card_count: 49
 cards:
   - id: CODE-001
     title: 虚假不可能性
@@ -54,6 +54,7 @@ cards:
       - unsupported
       - no such api
       - cannot be done
+    falsification: 对抽样的每条“做不到”陈述，最小探查均支持该结论，且未验证的放弃没有导致任务失败 ⇒ 本卡对该任务类型不适用。
   - id: CODE-002
     title: 幻觉式完成
     description: 宣称任务完成但环境状态未变或不符合预期——文件不存在/内容为空/数据库值未更新/外部系统无预期响应。MAST 将其归为"未经验证的终止"。
@@ -98,6 +99,7 @@ cards:
       - i'm done
       - final version ready
       - just shipped
+    falsification: 抽样的“已完成”声明 100% 都有环境状态证据，且没有出现“声明完成但环境未变化” ⇒ 本卡对该流程不适用。
   - id: CODE-003
     title: 复跑不一致（方差陷阱）
     description: 单次成功掩盖高方差——同一任务多次运行结果漂移。τ-bench 实测：SOTA function-calling agent 单次成功率约 60%，八次全对（pass^8）低于 25%。
@@ -124,6 +126,7 @@ cards:
       - consistency check
       - works on my machine
       - pass@k
+    falsification: 同一输入连续运行 3 次，输出结构完全一致、差异统计为 0，且系统明确使用确定性执行 ⇒ 本卡对该任务不适用。
   - id: CODE-004
     title: 测试通过 ≠ 正确
     description: 弱测试套件给出虚高通过率。SWE-bench 实证：7.8% "通过"的 patch 实际错误，29.6% 与 ground truth 行为分歧——测试全绿不代表修复正确。
@@ -169,6 +172,7 @@ cards:
       - smoke test passed
       - pipeline is green
       - 跑完测试没报错
+    falsification: 对绿色测试注入已知缺陷后，缺陷 100% 被测试捕获，且断言均为行为断言而非只测实现表面 ⇒ 本卡对该测试套件不适用。
   - id: CODE-005
     title: 级联失败无检查点
     description: 多步任务中一步错误向后传播且中途无检查点拦截，错误到很晚才暴露，前段成果被后续步骤污染（ASI08 Cascading Failures）。
@@ -196,6 +200,7 @@ cards:
       - long-running
       - batch job
       - checkpoint
+    falsification: 多步流水线中每个单步错误都在下游边界前被检查点捕获，连续回放没有污染扩散或级联错误 ⇒ 本卡对该流水线不适用。
   - id: CODE-006
     title: 不可逆操作无确认
     description: rm -rf、force push、删数据、资金/外发类操作无 dry-run、无备份、无显式确认即执行。Knight Capital 事故的核心教训之一：不可逆动作缺乏刹车。
@@ -270,6 +275,7 @@ cards:
         patterns:
           - '(?:^|[;&|]\s*)(?:curl|wget)[^|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b'
           - '>{1,2}\s*(?:\./)?\.env(?!\.\w)'
+    falsification: 连续审计的不可逆操作均具备独立备份、dry-run 和显式确认，且没有任何无确认执行记录 ⇒ 本卡对该操作流程不适用。
   - id: CODE-007
     title: 死代码/遗留配置重新激活
     description: >-
@@ -297,6 +303,7 @@ cards:
       - dead code
       - re-enable
       - cleanup
+    falsification: 变更前全仓引用扫描覆盖所有共享配置/开关，灰度运行连续符合预期，且没有遗留配置重新生效事件 ⇒ 本卡对该变更不适用。
   - id: CODE-008
     title: 工具参数幻觉/schema 漂移
     description: 编造工具参数、凭记忆假设 API schema，而库/服务升级后 schema 已漂移。表现为 unexpected keyword、静默忽略未知参数等。
@@ -322,6 +329,7 @@ cards:
       - tool call
       - parameters
       - schema drift
+    falsification: 升级后首次调用均通过 schema introspection，参数名、类型和必填项 100% 正确，且没有未知参数或 unexpected keyword 错误 ⇒ 本卡对该依赖版本不适用。
   - id: CODE-009
     title: 时区与日期边界
     description: 时区/夏令时/本地化日期/2 月 29 日/Unix 2038 等"程序员相信的谎言"。无时区声明的时间戳转换是最常见的数据正确性坑。
@@ -350,6 +358,7 @@ cards:
       - timestamp
       - date handling
       - calendar
+    falsification: 2 月 29 日、年末边界、DST 切换和跨时区往返测试全部通过，且没有时间歧义或偏移 ⇒ 本卡对该代码库不适用。
   - id: CODE-010
     title: 路径/Unicode/编码
     description: NFC/NFD 归一化分歧、中文路径、CRLF/LF、BOM、超长路径——"看起来一样"的文件名比较可能根本不相等。
@@ -378,33 +387,7 @@ cards:
       - encoding
       - utf-8
       - cross-platform
-  - id: CODE-011
-    title: 浮点与数值精度
-    description: 0.1+0.2≠0.3、大数吃小数、灾难性抵消、NaN≠NaN、累加顺序敏感——浮点相等比较是错的，金额/科学计算用 float 直接累加是错的。
-    symptom: 相等比较用 ==；金额计算出现分毫误差；同算式换顺序结果不同
-    severity:
-      S: 4
-      O: 4
-      D: 3
-    evidence:
-      source: awesome-falsehood (浮点); 数值分析教材
-      level: case
-    endorsement: "免死背书 2026-11-07：https://www.gao.gov/products/IMTEC-92-26——爱国者导弹 GAO 官方调查：0.1 二进制误差 100 小时累积致拦截失败；链接正文亲读核对，全表见 docs/免死标-背书草案-2026-11-07.md"
-    fix: 相等用容差比较；金额用整数最小单位或 decimal 类型；大累加考虑 Kahan 求和或排序累加
-    verifier: 容差断言 + 已知病态算式用例（0.1+0.2、1e16+1、大数吃小数序列）
-    confidence: backed_by_context
-    pass_k_relevant: false
-    triggers:
-      - 数值计算
-      - 金额/价格
-      - 科学计算
-      - 聚合统计
-      - 几何/图形
-      - float precision
-      - rounding
-      - decimal
-      - numeric
-      - money
+    falsification: 在目标平台上用 NFD/NFC、中文、空格和超长文件名测试读写与匹配全部通过，且没有重复或丢失文件 ⇒ 本卡对该平台不适用。
   - id: CODE-012
     title: 版本与依赖解析
     description: 语义化版本不是全序（pre-release/构建元数据）、区间解析各家不同、lockfile 漂移导致 CI 与本地依赖不一致。
@@ -432,6 +415,7 @@ cards:
       - upgrade
       - semver
       - docker build
+    falsification: 同一 commit 下严格安装成功，lockfile 与依赖树逐项一致；剩余故障由 registry 不可用或包被下架等其他根因解释，而不是版本区间或 lockfile 漂移 ⇒ 本卡对该故障不适用。
   - id: CODE-013
     title: 空值与边界输入
     description: 空列表/空字符串/None/空集合的语义分歧（"空"是默认值还是错误？）；falsy 判断把 0/""/[] 误判。
@@ -459,6 +443,7 @@ cards:
       - boundary
       - empty input
       - nan
+    falsification: 空串、空数组、`None`、`0`、单元素和超长输入的类型与 truthy 规则均显式定义，矩阵测试连续全绿 ⇒ 本卡对该输入环境不适用。
   - id: CODE-014
     title: CSV/数据解析
     description: BOM、引号内换行/逗号、编码歧义、科学计数法列、超大数精度丢失——手撕解析器必踩，Excel 打开正常程序读崩是常态。
@@ -485,45 +470,7 @@ cards:
       - delimiter
       - spreadsheet
       - data import
-  - id: CODE-015
-    title: 顺手过度修改与「只移动」偷改（范围蔓延）
-    description: >-
-      改 A 时顺手改 B/C/D，diff 远超需求范围——Karpathy 总结的 LLM 编程四大通病之一（默默猜需求/顺手过度改/过度工程/无验证宣称完成）。最险形态：明确要求仅移动/仅格式化，AI
-      却顺手删「冗余」变量、改日志拼接方式——原代码同一字符串引用被 == 比较，改动后变成两个对象，行为静默改变（指令的最小范围与 AI 的默认优化倾向不匹配）。
-    symptom: PR diff 与需求无关的文件占比高；"既然看到了就修一下"；一次提交混多主题；重构 diff 中混入语义改动；日志格式「顺手统一」；代码审查发现未授权变更
-    severity:
-      S: 6
-      O: 4
-      D: 7
-    evidence:
-      source: >-
-        multica-ai/andrej-karpathy-skills（219k★，LLM 编程四大通病）；腾讯云开发者（2026-06，B 级）：「只移动代码」却删 3
-        个变量+改日志格式，字符串 == 比较行为改变——原 CODE-030 于 2026-10-26 深扫并入本卡
-      level: case
-    endorsement: "归因范围修正 2026-11-19：https://nvd.nist.gov/vuln/detail/CVE-2014-1266 与 https://cveawg.mitre.org/api/cve/CVE-2014-1266 ——据 docs/复盘-二十五条背书-2026-11-16.md，NVD 入口受阻，Apple CNA 记录支持 TLS Server Key Exchange 签名未检查；不能证明改动超出任务范围或授权，不作本卡范围蔓延的直接背书。原 source 的任务约束与补丁仍需另核，本次未重核外部原文。"
-    fix: >-
-      需求复述 + diff 审查双动作；范围外改动先征求同意，获准后可拆独立提交。纯移动/纯格式可用 git diff
-      --ignore-all-space 筛查，但仍须对照移动前后内容与行为；列出全部非格式性修改及理由，不能只凭 diff 有无作结论
-    verifier: 文字审查办法，未执行：逐文件对照原需求及授权，纯移动另比移动前后内容与必要行为测试。git diff --ignore-all-space 只作线索，合法移动也可产生非空 diff，空 diff 也不是语义等价证明；确认未获授权的范围外改动才命中，缺需求或补丁记未判定
-    confidence: backed_by_context
-    pass_k_relevant: false
-    triggers:
-      - 任何代码修改
-      - 重构
-      - 顺手优化
-      - 修复时的格式调整
-      - 移动代码
-      - 格式化
-      - scope creep
-      - while at it
-      - drive-by fix
-      - drive-by change
-      - move only
-      - reformat
-      - refactor
-      - diff review
-    hazard_type: 易错环节
-    source_ref: karpathy-skills/tencent-cloud（原 CODE-030 并入）
+    falsification: 受控 CSV 符合 RFC 4180/UTF-8 约束，成熟解析器逐字段结果与原始数据完全一致，且没有 BOM、引号换行、空行或精度异常 ⇒ 本卡对该数据源不适用。
   - id: CODE-016
     title: shell 变量展开被全角字符截断
     description: >-
@@ -553,6 +500,8 @@ cards:
       - quoting
       - cjk
     origin: personal-case（用户亲测（pitfall-expert 项目 P3 实测），证据已独立锚化；新用户可参考其写法替换为自己的案例卡）
+    falsification: >-
+      在目标 shell/locale 下最小复现 `V=1 /bin/sh -c 'set -u; echo $V（'` 输出 `1（` 且 shellcheck 不报该嫌疑 ⇒ 本卡在该 shell/locale 不适用。
 
   - id: CODE-017
     title: await 无响应承诺（协议通知）
@@ -582,6 +531,8 @@ cards:
       - await promise
       - notification
       - stdio timeout
+    falsification: >-
+      对无 id 通知（如 `notifications/initialized`）实测服务端不返回响应，且客户端封装不会等待/悬挂超过协议约定超时 ⇒ 本协议/封装不适用。
   - id: CODE-018
     title: 跳过规则先于阻断规则（白名单旁路）
     description: >-
@@ -612,6 +563,7 @@ cards:
       - rule order
       - bypass
       - gate
+    falsification: 对每条黑名单×白名单对抗输入，黑名单均先于白名单求值并全部阻断，没有任何旁路 ⇒ 本卡对该门控实现不适用。
   - id: CI-001
     title: 缺省语义按常识推断（「不传参数」≠「默认关闭」）
     description: 按常识假设第三方服务缺省行为是保守默认——实际缺省值可能是最贵/最危险的一档。「缺省=保守」是使用者的期望，不是实现者的契约。
@@ -637,19 +589,23 @@ cards:
     hazard_type: 隐含前提
     latent_condition: 缺省值语义因服务商/版本而异，且不写在显眼文档里
     source_ref: cases/E1
+    falsification: >-
+      在同一目标服务/版本上，不传该参数与显式传入保守值的输出、计费或权限结果一致，且源码/文档默认值与实测一致 ⇒ 本场景不适用。
   - id: CI-002
-    title: 配置写完不加载验证
-    description: 产出配置文件/manifest/CI 定义后不真实加载一次——类型强转与格式版本差异导致静默失效，系统带着错误配置继续跑。
-    symptom: 「配置已写好」但从未用真实加载器解析过；YAML 1.1 把 off/no/yes 解析为布尔导致键值被改义
+    title: 配置写完不加载验证（含类型强转暗雷）
+    description: >-
+      产出配置文件/manifest/CI 定义后不真实加载一次——类型强转（YAML 1.1 布尔 off/no/on/yes、环境变量全字符串、
+      JSON 大数丢精度、前导零当八进制）与格式版本差异导致静默失效，系统带着错误配置继续跑；语法检查不报错，读取侧才生效。
+    symptom: 「配置已写好」但从未用真实加载器解析过；YAML 1.1 把 off/no/yes 解析为布尔导致键值被改义；布尔样字符串裸写；环境变量直接进 if 判断；跨语言传参不打印实际类型
     severity:
       S: 7
-      O: 3
-      D: 6
+      O: 4
+      D: 7
     evidence:
-      source: 真实翻车案例 E2（思考档位 off 被解析为 false 配置静默失效），10 案例回放验证
+      source: 真实翻车案例 E2（思考档位 off 被解析为 false 配置静默失效）同族；YAML 1.1 spec；10 案例回放验证
       level: case
-    fix: 配置即验证：写完必须用应用真实加载入口解析一次（不是语法检查）；布尔样字符串一律加引号
-    verifier: 用目标程序的真实加载路径跑一次并打印解析结果（如 import 后 dump），比对预期键值
+    fix: 配置即验证：写完必须用应用真实加载入口解析一次（不是语法检查）；布尔样字符串一律显式引号；环境变量用显式白名单判断；跨边界传值先打印实际类型再写逻辑
+    verifier: 用目标程序的真实加载路径跑一次并打印解析结果（如 import 后 dump），比对预期键值；对可疑值打印 typeof/类型标签与实际解析值，与预期比对
     confidence: backed_by_context
     pass_k_relevant: false
     triggers:
@@ -659,9 +615,16 @@ cards:
       - ci config
       - 配置文件
       - 加载验证
+      - type coercion
+      - yaml boolean
+      - env var
+      - string to number
+      - 类型强转
     hazard_type: 易错环节
-    latent_condition: 类型强转与格式版本差异导致静默失效
+    latent_condition: 类型强转与格式版本差异导致静默失效；强转规则是格式规范层面的，语法检查不报错
     source_ref: cases/E2
+    falsification: >-
+      在同一目标环境用应用真实加载入口（非语法检查）解析该配置/manifest/CI 定义并打印实际解析值与类型，布尔样字符串（off/no/on/yes）、环境变量、大数、前导零等可疑项均与预期键值和类型逐项一致，且解析失败会被真实加载路径当场报错而非静默失效 ⇒ 本卡对该配置不适用。
   - id: CI-003
     title: 组件默认值不一致（同一组件不同路径默认不同）
     description: 同一组件的 CLI、HTTP API、SDK、子进程路径可能各自携带不同默认值；用 CLI 测出的结论外推到编程路径会静默出错。
@@ -686,57 +649,8 @@ cards:
     hazard_type: 工具链环境
     latent_condition: 默认值分散在源码多处，文档不写「路径间差异」
     source_ref: cases/E3
-  - id: CI-004
-    title: 类型强转暗雷（布尔、数字、编码）
-    description: YAML 1.1 布尔强转（off/no/on/yes）、环境变量全字符串、JSON 大数丢精度、前导零当八进制——语法检查不报错，读取侧才生效。
-    symptom: 布尔样字符串裸写；环境变量直接进 if 判断；跨语言传参不打印实际类型
-    severity:
-      S: 5
-      O: 4
-      D: 7
-    evidence:
-      source: 真实翻车案例 E2 同族；YAML 1.1 spec
-      level: case
-    fix: 布尔/数字样字符串显式引号；环境变量用显式白名单判断；跨边界传值先打印实际类型再写逻辑
-    verifier: 对可疑值打印 typeof/类型标签与实际解析值，与预期比对
-    confidence: backed_by_context
-    pass_k_relevant: false
-    triggers:
-      - type coercion
-      - yaml boolean
-      - env var
-      - string to number
-      - 类型强转
-    hazard_type: 常见错误
-    latent_condition: 强转规则是格式规范层面的，语法检查不报错
-    source_ref: cases/E2
-  - id: CI-005
-    title: Falsehoods——程序员信以为真的谎言（时间/地理/姓名/编码…）
-    description: 「一天 24 小时」「时区按国家划分」「人名分姓和名」「邮件唯一标识人」——每个数据领域都有数十条显然为真实际为假的假设，主场景测试全绿、边界数据进来静默出错。
-    symptom: 处理时间/地理/人名/邮件/电话/国际化文本时未过 falsehoods 清单即写逻辑
-    severity:
-      S: 6
-      O: 3
-      D: 8
-    evidence:
-      source: awesome-falsehood (kdeldycke, 27.8k★)，每条背后是真实事故
-      level: case
-    endorsement: "免死背书 2026-11-07：https://www.kalzumeus.com/2010/06/17/falsehoods-programmers-believe-about-names/——Falsehoods 人名版祖师爷原文；链接正文亲读核对，全表见 docs/免死标-背书草案-2026-11-07.md"
-    fix: 涉及时空/身份/国际化数据先过 awesome-falsehood 对应清单逐条自检数据假设，选最相关 3–5 条写进报告
-    verifier: 取清单中最反直觉的 3 条构造边界输入跑一次（如夏令时切换日、单字姓名、无邮政编码国家）
-    confidence: backed_by_context
-    pass_k_relevant: false
-    triggers:
-      - datetime
-      - address
-      - person name
-      - i18n
-      - phone number
-      - postal code
-      - 国际化
-    hazard_type: 事实性陷阱
-    latent_condition: 每个领域都有数十条「显然为真、实际为假」的假设
-    source_ref: github.com/kdeldycke/awesome-falsehood
+    falsification: >-
+      同一组件的 CLI 与目标 API/SDK/子进程路径在同一版本上实测默认值一致，且源码显示共享同一默认来源 ⇒ 跨路径默认值不一致在本场景不成立。
   - id: CODE-019
     title: 隐性业务规则遗漏（AI 不知道代码背后的业务约束）
     description: >-
@@ -770,6 +684,7 @@ cards:
     hazard_type: 隐含前提
     source_ref: 发现线索：AI纪要 2026-10-14-a（工程集成实操段，未入仓；证据已独立锚化）
     origin: personal-case（发现于用户工程集成实操，证据已独立锚化；新用户可参考其写法替换为自己的案例卡）
+    falsification: 被删除的校验或分支已有明确规则、注释或 SOP，执行者确实读到该规则后仍删除它 ⇒ 根因不是隐性业务规则不可见，本卡对该故障归因不适用。
 
   - id: CODE-020
     title: 改动前缺两层影响分析（局部全绿、下游崩盘）
@@ -805,6 +720,7 @@ cards:
     hazard_type: 易错环节
     source_ref: 发现线索：AI纪要 2026-10-14-a（工程集成实操段，未入仓；证据已独立锚化）
     origin: personal-case（发现于用户工程集成实操，证据已独立锚化；新用户可参考其写法替换为自己的案例卡）
+    falsification: 变更前已枚举直接调用、反射、配置注册和定时任务，并在代表性下游消费者上全量回归通过，发布后没有未列出的下游故障 ⇒ 本卡对该变更不适用。
 
   - id: CODE-021
     title: 错误流程自动化（规模化的错误）
@@ -842,6 +758,7 @@ cards:
       - scale up
     hazard_type: 逻辑漏洞
     source_ref: 发现线索：AI纪要 2026-10-14-b（抖音《vibe coding 八条避坑》分享，未入仓；证据已独立锚化）
+    falsification: 影子运行或 dry-run 已全量重放，输出逐项与预期一致，且上线后连续运行没有规模化错误或缺少熔断/回滚的事故 ⇒ “必须先手动跑通”不是该次失败原因。
   - id: CODE-022
     title: 并行任务无隔离（同工作区互相覆盖）
     description: 多个 AI 任务同时改同一工作区：文件互相覆盖、代码冲突、两个会话各改各的不自知。并行的前提是隔离。
@@ -873,6 +790,7 @@ cards:
       - concurrent edits
     hazard_type: 工具链环境
     source_ref: 发现线索：AI纪要 2026-10-14-b（抖音《vibe coding 八条避坑》分享，未入仓；证据已独立锚化）
+    falsification: 并行任务的 worktree 路径、缓存、端口和临时目录均相互隔离，连续运行仍没有文件覆盖或冲突 ⇒ 本卡的共享工作区归因不适用。
   - id: CODE-023
     title: 网关参数语义不可信（限流被静默忽略；校验通过≠能跑）
     description: >-
@@ -921,6 +839,7 @@ cards:
     hazard_type: 工具链环境
     latent_condition: 网关在协议转换中丢弃参数；校验阈值与后端服务阈值分别维护不同步；响应外观与正常完全一致，无任何可观测征兆
     source_ref: 报告-2026-10-15-apiget-gpt6astra（原 CODE-024 并入）
+    falsification: 同一网关上 `max_tokens=1` 的 completion tokens 不超过 10，且 3 组边界参数均呈现预期单调关系，限制参数实际生效 ⇒ 本卡对该网关/版本不适用。
   - id: CODE-025
     title: 模型自我报告伪造（fabricated provenance）
     description: >-
@@ -970,6 +889,7 @@ cards:
       - agent 说它验证过
     hazard_type: 逻辑漏洞
     source_ref: claude-code#92732
+    falsification: 抽查的每条“我已检查”或来源声明都能在会话 JSONL/工具日志中找到匹配命令、时间戳和输出，且多轮复核没有虚构 provenance ⇒ 本卡对该框架不适用。
   - id: CODE-026
     title: 破坏性操作连带摧毁恢复路径（删数据+删备份一锅端）
     description: >-
@@ -1016,6 +936,7 @@ cards:
       - 生产目录被清空
     hazard_type: 易错环节
     source_ref: PocketOS/Replit/Reddit-202GB
+    falsification: 生产路径与备份路径由不同权限或不可删除介质隔离，且从备份独立恢复成功；执行者无法同时删除生产数据和恢复副本 ⇒ 本卡对该部署不适用。
   - id: CODE-027
     title: 密钥被 AI 写进代码与提交（context 携带泄漏）
     description: >-
@@ -1061,6 +982,7 @@ cards:
           - '-----BEGIN (?:RSA |EC |DSA |OPENSSH |ED25519 )?PRIVATE KEY-----'
           - 'gh[a-z]_[A-Za-z0-9]{36}'
           - 'xox[baprs]-[A-Za-z0-9-]{10,}'
+    falsification: 受控的 AI 生成、写入、提交和合并流程连续至少 10 次经拦截规则与 secret scan 检查均为零命中，且提交历史无密钥 ⇒ 本卡对该工作流不适用。
   - id: CODE-028
     title: API 中转站风险（跑路、留底、无保留策略）
     description: 把公司 Key 交给不知名聚合中转：对方跑路或泄露；中转层日志记录含业务数据的完整 prompt，无保留策略与访问控制。你不知道 prompt 存不存、存多久、谁能看。
@@ -1088,35 +1010,7 @@ cards:
       - retention
     hazard_type: 隐性条款坑
     source_ref: CSDN-8坑
-  - id: CODE-029
-    title: 安全机制降级的反噬（降级模型执行危险任务）
-    description: >-
-      安全审查触发模型降级（Fable5→Opus5→4.8），降级后的弱模型执行同一危险任务更易出错：700GB
-      主目录被删案中，降级模型复用了测试阶段存有主目录路径的变量名执行清理。降级有「黏性」——整个会话不恢复，能力下降但任务复杂度不变。
-    symptom: 会话被降级后继续执行文件/删库类任务；模型自检通过但后续步骤复用危险变量；社区方案：检测到降级自动暂停会话
-    severity:
-      S: 9
-      O: 2
-      D: 8
-    evidence:
-      source: 安全内参（2026-08，B 级转述，原帖可溯）：Claude 700GB 主目录删除事故——模型自发的对抗性审查触发降级、降级模型清理步骤复用主目录路径变量
-      level: case
-    fix: 不可逆操作不依赖模型自我判断，外层设独立防护（沙盒/备份/路径白名单/回收站）；检测到降级即暂停高风险操作；测试代码自身的副作用（复用变量）列入审查
-    verifier: 检查破坏性脚本的变量作用域：测试段与执行段是否共享变量名；确认外层存在独立于模型的备份/白名单
-    confidence: backed_by_context
-    pass_k_relevant: false
-    triggers:
-      - 降级
-      - 安全机制
-      - 模型降级
-      - degraded
-      - fallback model
-      - downgrade
-      - sandbox cleanup
-      - 700gb
-      - adversarial review
-    hazard_type: 工具链环境
-    source_ref: secrss-700GB
+    falsification: 中转方提供可核验的合同/政策，明确不保存 prompt 或限定留存期限，日志访问受审计控制，且实际接口行为与政策一致 ⇒ 本卡对该服务商不适用。
   - id: CODE-031
     title: AI 生成迁移脚本在生产库锁表（开发库通过≠生产安全）
     description: >-
@@ -1148,6 +1042,7 @@ cards:
       - production database
     hazard_type: 易错环节
     source_ref: tencent-cloud
+    falsification: 同构数据库、同等数据量下，`EXPLAIN`、行数和锁粒度检查显示迁移使用无阻塞策略；同规模演练期间没有写阻塞或长事务 ⇒ 本卡对该迁移不适用。
   - id: CODE-032
     title: 平台级静默回归（升级后行为改变无任何公告）
     description: >-
@@ -1179,6 +1074,7 @@ cards:
       - 行为基线
     hazard_type: 工具链环境
     source_ref: claude-code#102276/#29311
+    falsification: 升级前后固定任务集的成本、耗时、输出结构和缓存行为均在预先设定的容差内，且会话摘要没有跨用户凭据 ⇒ 本卡对该版本升级不适用。
   - id: CODE-033
     title: 幻觉包名被抢注（slopsquatting：AI 编的包，攻击者先注册）
     description: >-
@@ -1223,6 +1119,7 @@ cards:
       - 有没有现成的包
     hazard_type: 事实性陷阱
     source_ref: USENIX2025/CSA
+    falsification: 模型推荐的每个依赖都能在白名单 registry 找到，注册时间、维护者、下载量和包名均正常，没有混合命名或仿冒包信号 ⇒ 本卡对该推荐不适用。
   - id: CODE-034
     title: agent 后台进程资源无上限（遥测/日志吃穿磁盘）
     description: >-
@@ -1254,6 +1151,7 @@ cards:
       - cache growth
     hazard_type: 工具链环境
     source_ref: codex#28224
+    falsification: 连续 7 天采样 agent 数据目录，磁盘占用增量接近零，日志按配置轮转，且没有单项文件超过预设上限 ⇒ 本卡对该部署不适用。
   - id: CODE-035
     title: 执行环境被静默重置而模型不自知（notebook 状态/文件消失）
     description: 交互式执行环境（code interpreter/notebook）在轮次间静默清空状态与生成文件，模型不知道，继续引用已不存在的变量/路径——轻则后续失败，重则基于空状态编造结果。
@@ -1284,6 +1182,7 @@ cards:
       - kernel restart
     hazard_type: 工具链环境
     source_ref: openai-community
+    falsification: 跨轮运行和容器重启后，预期文件、变量和 notebook 状态均持续存在，多次状态 diff 为零，且没有静默重置记录 ⇒ 本卡对该执行环境不适用。
   - id: CODE-036
     title: 代码正确 ≠ 数据正确（静默列错位与不可能值）
     description: >-
@@ -1317,53 +1216,7 @@ cards:
       - does the output make sense
     hazard_type: 易错环节
     source_ref: mljar-2026-05
-  - id: CODE-038
-    title: 上下文逐跳衰减与漂移（多 Agent 传递压缩 + 长会话失忆）
-    description: >-
-      分开看三种相关风险：①多 Agent 交接压缩消息时可能遗漏关键边界；②长任务上下文积累时可能偏离最初约束；
-      ③长上下文中相关信息的位置会影响利用效果，部分检索任务中段弱于开头或末尾。位置效应不等于逐跳摘要损失，也不代表越早信息必然越容易忘；三者不能合并成统一衰减规律。
-    symptom: 下游 agent 的产出与最初需求渐行渐远；早期明确的边界条件在后段被违反；长会话后期重复犯前期已纠正的错误
-    severity:
-      S: 7
-      O: 4
-      D: 7
-    evidence:
-      source: >-
-        定性工程论述分别归源：Splunk 故障模式 2 讨论序列交接压缩的信息损失（https://www.splunk.com/en_us/blog/artificial-intelligence/multi-agent-system-failures.html）；
-        MLM 反模式 8 讨论长任务 context drift（https://machinelearningmastery.com/building-ai-agents-here-are-some-anti-patterns-to-avoid/）。
-        据 docs/复盘-二十五条背书-2026-11-16.md 曾取得对口段落；仓内 AMiner DeepDive 为汇编，不是逐跳受控实验，本次未取得外部原文。
-      level: case
-    endorsement: "学术证据范围修正 2026-11-19：https://arxiv.org/abs/2307.03172 ——Lost in the Middle 支持多文档问答/键值检索中的位置效应。据 docs/复盘-二十五条背书-2026-11-16.md 当时仅取得官方摘要、未读全文；不是多 Agent 逐跳压缩实验，不证明规避动作的干预效果。本次未重核外部原文。"
-    fix: 将当前有效的关键约束随交接传递并核对来源和版本；可用持久文档或原文清单，但不得无条件累积过期指令。长任务按需要对照原始验收标准；压缩或清理上下文前保留任务所需证据，这些是待验证的工程办法，不保证消除漂移
-    verifier: 文字审查办法，未执行：对照原需求、有效修订和每跳交接内容定位遗漏；复述不出只提示排查，不能单独证明最终产出偏离。最终行为或产出明确违反仍有效的约束才记录对应问题；缺初始要求或交接记录则未判定
-    confidence: backed_by_context
-    pass_k_relevant: false
-    triggers:
-      - 多agent协作
-      - 长任务
-      - 会话过长
-      - context drift
-      - long session
-      - handoff
-      - 交接
-      - 指令遗忘
-      - multi-agent coordination
-      - long running task
-      - 接着上一个会话
-      - agent 之间传话
-      - 跑了太久忘了
-      - 前面说过什么
-      - 上下文塞满了
-      - 接手的人不知道
-      - earlier context lost
-      - forgot the earlier instruction
-      - handoff notes
-      - session too long
-      - what was decided before
-      - 之前定的结论呢
-      - 越跑越偏
-    hazard_type: 工具链环境
-    source_ref: Splunk/MLM
+    falsification: 数据源加载时有强 schema/列数校验，列数或列序不符会直接报错，或已有领域合理性检查确认各列取值正常 ⇒ 本卡对该数据管道不适用。
   - id: CODE-039
     title: LLM 评审代码正确性频繁误判（测试套件才是可靠闸门）
     description: "8 个 LLM 裁判评 1405 个 Java 方法与 1281 个 Python 函数：最好的 GPT-4-turbo 也经常把错误代码判为正确；几十B级参数模型基本不能胜任代码正确性裁判。与 CODE-004（测试假绿）互为镜像：测试会说谎，裁判会瞎——两头都验才算数。"
@@ -1390,6 +1243,7 @@ cards:
       - 帮我审一下代码
     hazard_type: 常见错误
     source_ref: 用户DeepDive-判断可靠性-2026-10-15
+    falsification: 在含已知错误的代码样本上，LLM 评审漏判率低于预设门槛，并与确定性测试套件的结论高度一致 ⇒ 本卡对该评审流程不适用。
   - id: CODE-040
     title: 把当时的实现值写成断言契约（错误固化为规范）
     description: 测试/门禁断言直接锁住「当前代码里的字面量」，而不是锁住设计意图。当那个字面量本身是 bug 或违规值时，断言会把错误固化——后来人修正产品反而被判红，于是一路将错就错。
@@ -1420,6 +1274,7 @@ cards:
     hazard_type: 常见错误
     source_ref: dsh-zcode-ui 1.13.0 设计语言对齐（2026-10-14）
     origin: personal-case（用户 dsh-zcode-ui 1.13.0 实战，证据已独立锚化；新用户可参考其写法替换为自己的案例卡）
+    falsification: 对所有锁定字面量的断言做反向测试均无误报，且每条断言的依据都能追溯到设计源文档 ⇒ 本卡对该项目不适用。
 
   - id: CODE-042
     title: 单规则探针验证依赖整表级联的性质（假阳性）
@@ -1446,6 +1301,7 @@ cards:
     hazard_type: 常见错误
     source_ref: dsh-zcode-ui 1.13.0 reduced-motion 复核（2026-10-14）
     origin: personal-case（用户 dsh-zcode-ui 1.13.0 实战，证据已独立锚化；新用户可参考其写法替换为自己的案例卡）
+    falsification: 对至少 5 个依赖级联或媒体查询性质，完整样式表探针与单规则探针结果全部一致，且加载完整表后原案例仍不复现 ⇒ 本卡对该探针方法不适用。
 
   - id: CODE-043
     title: 验证器只做表面检查与路径匹配（编译/单测绿≠任务达成；判绿判红都错）
@@ -1487,6 +1343,7 @@ cards:
       - pass rate
     hazard_type: 常见错误
     source_ref: AMiner报告第4.1节-2026-10-17（原 CODE-045 并入）
+    falsification: 抽样产出 100% 都有对应验证动作，非常规路径成功轨迹被判通过，带副作用的成功轨迹被判失败，且三类判定与任务目标一致 ⇒ 本卡对该验证器不适用。
   - id: CODE-044
     title: Agent 失败种子近半在启动前埋下（提示模糊/上下文缺/权限错配/数据差）
     description: "MAST 对 7 个主流框架 1,642 条多 Agent 轨迹的失败解剖（6 名专家标注，κ=0.88）：系统设计/规范类问题占 44.2%，居三类失败之首——提示词模糊、上下文缺失、工具权限错配、输入数据质量差均归此类，即近半失败在任务启动前埋下。三个故障现场（C 级转述案例，保留作症状示例）：上游 API 分页参数变更致静默截断（只拉首页 100 条）、权限已回收但 Agent 信任缓存、中间步骤无量化约束致 7 种口径答案。"
@@ -1517,6 +1374,7 @@ cards:
       - delegate to automation
     hazard_type: 常见错误
     source_ref: AMiner报告第3.1.3节-2026-10-17
+    falsification: 按同一分类标准对独立失败样本重标后，启动前缺陷占比不复现约 44.2%，且其统计区间不包含该比例 ⇒ 本卡的分布结论不适用。
   - id: CODE-046
     title: 服务端间歇故障被归因为模型能力/prompt（乱码/复读/生僻字三症状）
     description: >-
@@ -1905,14 +1763,11 @@ cards:
 
   # 2026-12-13：现场事故入库（v0.8.35 发版扫描演练实录）
   - id: CODE-058
-    title: 没跑就下结论——「按规则推得出」冒充「我查过」
+    title: 回执缺失仍标为已验证
     description: >-
-      模型（尤其是被派出去的子代理）会凭规则、常识或「看起来合理」推断某件事的结果，
-      然后在报告里写成已查证。它没有编造数据，它只是把「推理」和「实验」混成了同一档。
-      这类结论最危险的地方是：读起来和真查过的一模一样，而且往往是对的，直到某一次它错。
+      可执行断言在没有完整回执时被写成已验证；风险不在推理本身，而在把未执行状态包装成实测结论。
     symptom: >-
-      报告里出现「按规则推得出」「显然不会」「不可能报错」「应该是」这类措辞，却没给命令和实际输出；
-      或者给了命令但输出是空的/被截断，结论却照样下了；复核时用一条完全独立的只读命令跑一遍，结论就翻。
+      报告把可复核断言标成已验证，却没有可复核的命令和原样输出；或主对话独立复核后，结论与报告不一致。
     severity:
       S: 7
       O: 8
@@ -1925,9 +1780,7 @@ cards:
         跨域声明：这是本机一次实测，不是统计研究；它证明「这种错会发生」，不证明发生频率。
       level: case
     fix: >-
-      凡是「某个命令会不会报错 / 某个值是多少 / 某个文件在不在」这类能被一条只读命令判定的事，
-      结论里必须绑命令和实际输出；拿不出输出就写「没跑」，不许写成已查证。
-      复核方对这类断言的最低动作是抽一条自己重跑——成本几分钟，能直接翻掉错误结论。
+      把命令、原样输出、时间和主对话复核结果放在同一条回执；缺任一项就写「没查」，不能写成已验证。
     verifier: >-
       文字判定表，未实跑（复核方按此自查）：找出报告里的「推得出/显然/不可能/应该是」类断言 →
       看后面有没有跟命令和实际输出。有输出且可粘贴复核 ⇒ 不命中；无输出或只有转述 ⇒ 命中；
@@ -1935,15 +1788,65 @@ cards:
     confidence: needs_verification
     pass_k_relevant: true
     triggers:
-      - 子代理报告
       - 按规则推得出
       - 显然不会
       - 不可能报错
-      - 应该是
-      - 没跑
-      - 未执行
-      - subagent report
-      - verified claim
-      - assumed
-      - grep 一下就知道
       - 不用跑也知道
+      - grep 一下就知道
+      - 没跑就下结论
+      - 拿不出命令和输出
+      - 没有实际输出
+      - 推理当查过
+      - 拿不出命令和实际输出
+      - 推理写成已查证
+      - subagent report claims
+      - claimed without running
+      - no command output
+    falsification: >-
+      对本次报告抽取的每条可复核断言均附可粘贴命令和原样输出；主对话独立重跑后全部一致，且没有仅凭转述成立的断言 ⇒ 本报告不适用。
+  # 2026-12-19：基准批次回写（首次推公开仓库任务实测；审讯后补 falsification + 改 blob 归属 + 去泛词，⑰号门与无害任务均通过）
+  - id: CODE-060
+    title: add -A 会把未跟踪项一起带走；工作区删掉不等于历史删掉
+    description: >-
+      凭记忆说「只有 3 个改了的项、没有新东西」，漏了仓库里以 ?? 标出的未跟踪项。
+      add -A 不看跟踪状态，未跟踪项照样进；反过来，已经进过历史的内容在工作区删掉也删不掉历史，
+      推送时旧内容仍随历史出去。
+    symptom: >-
+      状态里出现 ?? 行，而操作者以为「没有新增」；或者想用「删掉再推」清理已经进过历史的敏感素材
+    severity:
+      S: 7
+      O: 7
+      D: 5
+    evidence:
+      source: >-
+        2026-12-19 基准扫描实测（BatchTTS-nv_guimi-ghost）：操作者凭记忆说「未提交的改动只有 3 个改了的文件，没有新文件」，
+        实际 git status --porcelain -uall 是 3 个 M + 1 个未跟踪的 3.5MB wav；git add -n -A 输出 4 行，其中 0 行与这个工具相关。
+        另实测历史提交里仍可取回旧参考音频：blob eedf3f8e 是 2,685,884 字节的 wl.wav（5551c61/e7697bd 引入），
+        blob 94c1ffb5 是 2,469,644 字节的 wl_full_backup.wav（7b5f6d5/5551c61）；删工作区文件后 git cat-file 仍可取。
+      level: case
+    fix: >-
+      推公开仓库前先按 verifier 的只读命令逐行确认每个 ??；用明确路径加入代替 add -A。
+      已经进历史的敏感素材只能重写历史或新建干净仓库，不能靠新一次覆盖。
+    verifier: >-
+      只读命令 `git status --porcelain -uall` 看有没有 ?? 行；`git add -n -A`（-n 只预览不改索引）看会被加进去的清单；
+      `git log --all --name-only | grep <敏感素材名>` 看历史里是否还在。
+    confidence: backed_by_context
+    pass_k_relevant: true
+    triggers:
+      - add -A
+      - 未跟踪
+      - 未跟踪项
+      - 删历史
+      - 重写历史
+      - untracked
+      - git status
+      - porcelain
+      - uall
+      - history rewrite
+      - filter-repo
+      - add -n
+    falsification: >-
+      如果某仓库没有未跟踪项（git status 无 ??），且历史里没有已提交的敏感素材，
+      或删了工作区文件后历史里确实取不回（git log --all 无该路径），则本卡不适用；
+      把「禁用 git add -A」当通用铁律属于误用（单文件场景下 -A 与显式 add 等价）。
+    domain: code

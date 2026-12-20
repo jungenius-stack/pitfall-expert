@@ -26,6 +26,11 @@ The engine does not upload tasks, ledgers, or statistics and makes no network re
 - `PITFALL_LEDGER=off` disables ledger writes **and ticket issuance**. It does not delete or rewrite old records, suppress the report's full task, or disable the separate hook/client logs.
 - New ledger directories are created with mode `0700` and new ledger files with `0600` (subject to the process umask). Existing directories/files are **not chmod'ed**; inspect their permissions yourself. This is not a guarantee about optional hook logs or client-created files.
 
+**Outcome ledger (off by default; explicit only):** `pitfall-expert --outcome <ticket> <verdict>` records the later outcome of a scan claim in `~/.pitfall-expert/outcomes.jsonl`. `saved` / `false-verified` require bound evidence: `--cmd <command> --expect <expected> --output <actual output> --exit <code>`; the record stores those four fields plus a 16-hex `fingerprint` (sha256 of cmd+expect+exit+output), and **no task text**. `--verify-outcome <ticket>` re-runs the bound command locally to check the fingerprint. **Do not put credentials in `--output`** — the ledger is local, never uploaded, but it is plain text; redact secrets to "length + type" as the skill requires. `PITFALL_LEDGER=off` suppresses writing.
+**Hook shadow ledger (opt-in):** `PITFALL_HOOK_MODE=shadow` writes decisions to `~/.pitfall-expert/hook-shadow.jsonl` (decision, card ids, tool, first 200 chars of the input summary); local only, no upload.
+
+**Analogy-hit record (off by default; explicit only):** after verifying a report, the main conversation may explicitly run `pitfall-expert --analogy <ticket> <card-id...>` to record cards found by structural reverse-lookup (not literal match) in `~/.pitfall-expert/analogy.jsonl`. Each line holds only `schemaVersion`, `ts`, `ticket` and the card-id array — **no task text**. Repeating the same ticket overwrites (idempotent). Nothing is collected automatically; `PITFALL_LEDGER=off` suppresses it too. `--stats` lists a separate "transfer hits" ranking next to literal hits.
+
 **Ticket checks:** new tickets require a matching digest of the complete task. Legacy tickets can only be checked by exact equality of the first 60 UTF-16 code units and must be labeled as legacy with limited assurance; different tasks sharing that prefix cannot be distinguished. Verification output does not echo task text. File mode expects an engine report with one unambiguous metadata header; for a rewritten report, provide the ticket and complete task explicitly. Command-line task arguments may be retained by shell history or visible to the system. Tickets are **not cryptographic signatures**; possessing one does not prove that a verifier was executed.
 
 **Optional hook decision log (off by default):** `PITFALL_HOOK_LOG=1` (or dsh `config.log: true`) enables local JSONL logging to `~/.pitfall-expert/hook-log.jsonl`, overridable with `PITFALL_HOOK_LOG_FILE`. Records include time, decision, rule/card IDs and an input excerpt of up to **200 UTF-16 code units**, which may contain sensitive task text. This is separate from the hit ledger: turning off hook logging does not stop ledger writes, reports, or harness logs. Neither local ledger is automatically uploaded. `node hooks/log-summary.js` aggregates the hook log locally.
@@ -86,6 +91,11 @@ MCP 服务（`scan_task`）与 CLI 读取本地坑卡库（`cards/*.yaml`）和�
 - 显式设置 `PITFALL_LEDGER_TASK=on`，才额外保存 `task` 字段，内容为任务前 **60 个 UTF-16 码元**。这么短的前缀也可能泄密，不建议公开；分享账本前必须审查。
 - `PITFALL_LEDGER=off` 关闭账本写入，**同时不签发票据**；不删除或改写旧记录，不去除报告中的完整任务，也不关闭独立的 hook/客户端日志。
 - 新建账本目录使用 `0700`，新建账本文件使用 `0600`（受进程 umask 约束）；**不对既有目录/文件执行 chmod**，既有权限需自行检查。这不保证可选 hook 日志或客户端创建文件的权限。
+
+**结果账（默认关，显式写入）**：`pitfall-expert --outcome <票据> <判定>` 把一次扫描的后续结果记入 `~/.pitfall-expert/outcomes.jsonl`。`saved` / `false-verified` 必须绑证据：`--cmd <命令> --expect <预期> --output <实际输出> --exit <退出码>`；记录存这四个字段 + 16 位 `fingerprint`（cmd+expect+exit+output 的 sha256），**不存任务原文**。`--verify-outcome <票据>` 在本机重跑绑定的命令核对指纹。**`--output` 里不要放凭据**——账本只在本机、不上传，但它是明文；按技能要求把密钥打码成「长度 + 类型」。`PITFALL_LEDGER=off` 时不写。
+**hook shadow 账本（选开）**：`PITFALL_HOOK_MODE=shadow` 把决策记入 `~/.pitfall-expert/hook-shadow.jsonl`（决策、卡号、工具、输入摘要前 200 字）；只在本机，不上传。
+
+**类比反查记录（默认关，显式写入）**：主对话核验报告后，可以显式运行 `pitfall-expert --analogy <票据> <卡号…>`，把「靠结构反查找到的旧卡」（不是字面命中）记入 `~/.pitfall-expert/analogy.jsonl`。每行只含 `schemaVersion`、`ts`、`ticket` 和卡号数组，**不存任务原文**；同一票据重复写入会覆盖（幂等）。不自动采集；`PITFALL_LEDGER=off` 时同样不写。`--stats` 会单独列出「迁移命中」排行，与字面命中分开统计。
 
 **验票边界**：新票需完整任务摘要匹配。旧票只能精确匹配前 60 个 UTF-16 码元，并须标明「旧票、能力有限」；相同前缀的不同任务无法区分。验票输出不回显任务。文件模式要求有唯一、无歧义元数据头的引擎报告；重写过的报告可改用显式票据加完整任务。命令行任务参数可能被 shell 历史留存或被系统查看。票据**不是密码学签名**，有票不证明 verifier 已执行。
 

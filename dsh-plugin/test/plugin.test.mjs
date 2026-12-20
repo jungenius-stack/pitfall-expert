@@ -132,7 +132,10 @@ test('block 模式：普通命令放行（调用 next）', async () => {
     );
     assert.strictEqual(nextCalled, true, '普通命令应放行');
     assert.deepStrictEqual(decision, { kind: 'allow' });
-    assert.ok(ctx.logs.info.some(m => m.includes('## ✅ 已查证区（0 项）')), '插件日志里的预报告也不得自动认定任务已验证');
+    // 2026-11-23 区名改成「这次扫描确认了什么」；这条断言一直没同步（hooks 测试 11-30 同步过，插件测试漏了）。
+    // 契约不变：预报告不得自动认定任务已验证。
+    assert.ok(ctx.logs.info.some(m => m.includes('## ✅ 这次扫描确认了什么')), '插件日志里的预报告也不得自动认定任务已验证');
+    assert.equal(ctx.logs.info.some(m => m.includes('## ✅ 已查证区')), false, '旧的「已查证区」标题不该回流');
   } finally {
     if (prev === undefined) delete process.env.PITFALL_HOOK_MODE; else process.env.PITFALL_HOOK_MODE = prev;
   }

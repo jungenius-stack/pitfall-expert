@@ -46,6 +46,7 @@ cards:
       - assume the result
       - 代回原式
       - it follows trivially
+    falsification: 把证明每一步「由…得…」建成依赖图，再做前提-步骤-结论追溯；若图中无环、每一步只引用前提清单或已证定理、不引用待证结论及其等价变形，则本卡对该证明不适用。
   - id: MATH-002
     title: 逆命题/否命题混淆
     description: 要证"若 A 则 B"却证了"若 B 则 A"（或否命题），就以为完成了。全称命题举几个例子"验证"也属同类错误。
@@ -70,6 +71,7 @@ cards:
       - contrapositive
       - if and only if
       - logic
+    falsification: 写出原命题、逆命题、否命题、逆否命题四形式，并逐字对照待证命题与证明首尾步；若实际蕴含方向（A→B 还是 B→A）和量词（∀/∃）均与待证命题一致，且未用特例代替一般证明，则本卡对该证明不适用。
   - id: MATH-003
     title: 归纳法基例与跳步
     description: 基例错误或缺失、归纳假设未真正使用（或越级用到 n+2）、归纳步中出现未经假设的断言。
@@ -95,6 +97,7 @@ cards:
       - base case
       - recursion
       - combinatorics
+    falsification: 基例显式验算 n=0/1（或最小元）成立，归纳步逐行标注依据、确实只由 n 推出 n+1，并且归纳假设被实际使用，则本卡对该归纳证明不适用。
   - id: MATH-004
     title: 特例当一般
     description: 用有限个具体值"验证"一般命题，或从若干例子归纳出一般规律当证明用。
@@ -119,6 +122,7 @@ cards:
       - counterexample
       - generalization
       - conjecture
+    falsification: 删去「代入 x=1,2,3」「试了几个例子」后，一般论证仍然完整，且主动找反例未能推翻命题，则本卡对该证明不适用。
   - id: MATH-005
     title: 量纲/符号误用
     description: 等式两边量纲不同、同一符号在不同式子含义不同、隐式单位换算（角度弧度混用、百分比当小数、米厘米混算）。
@@ -143,6 +147,7 @@ cards:
       - unit conversion
       - dimensional analysis
       - sign convention
+    falsification: 对每个关键等式逐项做量纲检查，两边一致；sin/log/百分比/单位换算处均显式标明单位与换算系数，且符号表中每个符号含义唯一，则本卡对该推导不适用。
   - id: MATH-006
     title: 边界条件遗漏
     description: 定义域端点、0、∞、空集、退化情形（空向量/零矩阵/单点集/空区间）未讨论，结论适用范围被悄悄放大。
@@ -169,6 +174,7 @@ cards:
       - limit
       - continuity
       - optimization
+    falsification: 结论写明适用范围，端点/0/∞/空集/退化情形逐项被结论覆盖或单独处理，极限换序给出依据，则本卡对该结论不适用。
   - id: MATH-007
     title: 逻辑跳跃（"显然"）
     description: 用"显然/易证/不难得到/众所周知"跳过关键推导步——读者（和未来的自己）无法一步复现的步骤。
@@ -192,6 +198,7 @@ cards:
       - proof writing
       - obviously
       - derivation chain
+    falsification: 遮住每个「显然/易证/不难得到」处，仅凭前文可一步或两步复现（无需补引理），且全文关键步没有此类跳过，则本卡对该证明不适用。
   - id: MATH-008
     title: 存在性与唯一性混谈
     description: 结论声称"存在唯一"但只证了一半；解方程后未讨论增解/失解/多解分类。
@@ -216,6 +223,7 @@ cards:
       - existence and uniqueness
       - fixed point
       - extremum
+    falsification: 结论拆成存在、唯一、范围三问逐一有证，且每个解代回原式验根无增根/失解、无解与无穷多解已分类，则本卡对该结论不适用。
   - id: MATH-009
     title: 运算前提失效
     description: 除以可能为 0 的量、偶次根号下可能为负、log/arcsin 走出定义域、开方丢支、绝对值忘记分类讨论。
@@ -243,6 +251,7 @@ cards:
       - domain of definition
       - logarithm
       - inequality
+    falsification: 每个除法/开方/log/arcsin/绝对值操作前均声明并验证前提（分母≠0、根号下≥0、定义域内），平方类操作后全部解代回原式验根，则本卡对该推导不适用。
   - id: MATH-010
     title: 数值稳定性
     description: 大数吃小数、灾难性抵消、病态条件数、迭代无收敛判据——数学上正确的算法数值上可能给出垃圾。
@@ -269,6 +278,7 @@ cards:
       - iteration
       - linear algebra
       - solver
+    falsification: 对病态输入（数量级差≥10^8 或近相关变量）用高精度或不同求和顺序复算，结果在声明容差内一致，且迭代有显式收敛判据，则本卡对该算法不适用。
   - id: MATH-011
     title: 概率直觉陷阱
     description: 基率谬误、P(A|B)≠P(B|A)、独立与互斥混淆、条件更新遗漏（Monty Hall 类）——概率陈述的方向与基率最常被搞反。
@@ -295,6 +305,7 @@ cards:
       - bayesian
       - base rate
       - risk
+    falsification: 把概率陈述画成样本空间或概率树并用贝叶斯公式重算；若条件概率方向、基率与独立性前提均显式入式，且小例手算数值一致，则本卡对该推理不适用。
   - id: MATH-012
     title: 统计推断误用
     description: p 值误读（显著性≠效应存在/效应大小）、多重比较未校正、相关当因果、选择性样本偏差——复现危机的主要制造机。
@@ -333,6 +344,7 @@ cards:
       - causal effect
       - 样本量够吗
       - 多重比较校正
+    falsification: 对照事前分析计划逐条核查；若报告给出效应量与置信区间、多重比较已校正、相关处无因果词，且 p 值未被当作效应存在或大小的证据，则本卡对该报告不适用。
   - id: MATH-013
     title: 多位运算中间数位崩塌（首末位对、中间 1–2 位错）
     description: "Transformer 把多位乘除拆成并行逐位子任务，进位链与中间结果缓存是瓶颈（Dissecting Multiplication, arXiv:2407.15360 直达验真：修补后 5 位乘法 99.9%）；多位乘法中间数位准确率骤降（正文级口径：首末位 >95%、中间数位约 10%）。答案两端正确、仅中间 1–2 位错——尾数首数都对时人工复核最容易放过；且模型在推理链中自主定位错误步骤的能力有限（Tyen, ACL 2024 旁证）——「让它自己检查一遍」不可靠。"
@@ -364,6 +376,7 @@ cards:
       - 帮我乘一下
     hazard_type: 常见错误
     source_ref: AMiner定量报告一.1节-2026-10-17
+    falsification: 对目标模型跑 20 题 4–6 位乘法探针，逐位错误率 ≤5% 且无「首末位对、中间位错」模式，或该次输出实际由代码/解释器计算，则本卡对该模型或该次输出不适用。
   - id: MATH-014
     title: 多步任务超过推理断点后「格式正确的错误答案」（推理模型也崩溃）
     description: "可控谜题环境三段式：任务规模小时标准 LLM 反而胜过推理模型；中等规模推理模型占优；超过阈值后准确率完全崩溃（complete accuracy collapse），推理 token 数不升反降（提前放弃），给显式算法也无法遵循（The Illusion of Thinking, arXiv:2506.06941, NeurIPS 2025，摘要直达验真）。最险处：崩溃前后的输出风格无差异——错误以格式工整的错误答案出现，无任何犹豫信号。"
@@ -395,6 +408,7 @@ cards:
       - 多步推
     hazard_type: 常见错误
     source_ref: AMiner定量报告一.3节-2026-10-17
+    falsification: 同一任务族按子问题数拆 3 档各测一次，高档准确率相对中档无跳水且推理 token 不降反升；或给出显式算法后高档仍准确，则本卡对该任务族或模型不适用。
   - id: MATH-015
     title: 混合记法/单位换算的数量级错位（内部知道、说出来就错）
     description: "SOTA 模型在混合记法比较上系统性出错（5.7×10 的 2 次方与 580 谁大；EACL 2026, arXiv:2602.07812 直达验真）——且隐藏层线性探针能恢复正确 log-magnitude（探针排序 90%+ vs 模型显式排序仅 50–70%）：内部知道、表达出来就错，所以输出毫无犹豫信号。基础数字处理基准上「9.11 大于 9.9」类错误系统性出现（NUPA, ICLR 2025 直达验真）；仪器读数上「读对数、挂错单位」是独立失败通道（MeasureBench 旁证）；实测医疗剂量建议在无患者变量时过半不正确（van Nuland, EJCP 2024，PubMed 38592470 验真）。换算系数错一位在最终数字上无任何语法异常，下游只会怀疑「算错」不会怀疑「记法读错」。"
@@ -425,6 +439,7 @@ cards:
       - order of magnitude
     hazard_type: 常见错误
     source_ref: AMiner定量报告三节-2026-10-17
+    falsification: 10 题记法/单位 mini-test（科学计数法比较、万进制/百分比换算、9.11 vs 9.9）全对且关键结果独立量纲分析通过，则本卡对该管线不适用；若显式排序准确率与 log-magnitude 探针一致达 90%+，则「表达出来就错」对该模型不成立，应修卡。
   - id: MATH-016
     title: 题面数字一改结论就变（数字扰动脆弱：错在变量绑定不在表述层）
     description: "仅改题面数字即产生显著性能方差；加一条看似相关但无关的子句，性能下降最高 65%（GSM-Symbolic, arXiv:2410.05229, Apple ICLR 2025——直达验真，up to 65% 原句在摘要）。错误藏在变量绑定而非表述层——错题的推理链语言上完全通顺。注：这是我们早期口径的一个注记。2026 年 GLMM 重估（Długosz et al.，未直达）发现原结论仅一半开源模型在原 prompt 格式下显著——65% 是上限不是均值，方向经复检仍立。"
@@ -454,6 +469,7 @@ cards:
       - budget calculation
     hazard_type: 常见错误
     source_ref: AMiner定量报告一.2节-2026-10-17
+    falsification: 同模板 3 组无害数字替换结论不变、≥10 次重采样方差 ≤5 个百分点，则本卡对该题型不适用；若目标模型在原 prompt 格式下数字替换降幅不显著（GLMM 式重估未复现），则幅度断言对该模型不成立。
   - id: MATH-017
     title: 该外化到代码的计算没外化（模型自决是否用工具不可靠）
     description: "工具收益巨大（代码解释器显著提升数学与数据分析任务），但模型缺省状态下自主决定何时调用代码是被研究明确针对的弱项——需专门 RL 训练元认知后才获得 11%（MATH500）/9.4%（AIME）提升（To Code or not to Code, ACL 2025 Findings, arXiv:2502.00691 直达验真）。混合模式下「该用代码处用了心算」的错误与普通笔误无法区分。〔注：报告另引「自主选择准确率约 50%」的出处编号经查为另一篇论文（When Tools Hurt LLM Reasoning），该数字已弃用（早期版本误把它当证据，后来查清不是同一篇论文）。〕"
@@ -482,3 +498,4 @@ cards:
       - no need to run code
     hazard_type: 常见错误
     source_ref: AMiner定量报告一.5节-2026-10-17
+    falsification: 数值结论均带可复核计算痕迹（工具调用记录或显式竖式/代码），且抽 3 个结论用代码复算全部一致，则本卡对该次输出不适用；若模型无提示下自主调用解释器达预设门槛（如 ≥90%）且复算全对，则「自决不可靠」断言对该模型不成立。

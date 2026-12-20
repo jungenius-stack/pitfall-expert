@@ -4,7 +4,7 @@
 
 # pitfall-expert: Check the Pitfalls Before Your Agent Starts
 
-### One pre-task risk scan for AI agents across seven domains: code, math, decisions, agent security, science/ML, creative writing, strategy.
+### One pre-task risk scan for AI agents across five domains: code, math, decisions, agent security, science/ML.
 
 **See a task you want done. Know where it breaks, before it starts.**
 
@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/code-MIT-f4c430?style=flat-square)](LICENSE)
 [![Content: CC BY 4.0](https://img.shields.io/badge/cards_&_docs-CC_BY_4.0-3f9f7f?style=flat-square)](LICENSE-CONTENT.md)
 [![Skill](https://img.shields.io/badge/form-skill_+MCP_engine_+hooks-5c4ee5?style=flat-square)](#architecture)
-[![Cards](https://img.shields.io/badge/pitfall_cards-129-cb3837?style=flat-square)](cards/)
+[![Cards](https://img.shields.io/badge/pitfall_cards-110-cb3837?style=flat-square)](cards/)
 [![M8ven Score](https://m8ven.ai/badge/mcp/jungenius-stack-pitfall-expert-25pguy?v=4166e02af23fc5a86ed33a78fa10e700)](https://m8ven.ai/mcp/jungenius-stack-pitfall-expert-25pguy?s=readme)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [What it can catch](#what-it-can-catch) · [Battle record](#battle-record) · [FAQ](#faq) · [Documentation](#documentation)
@@ -68,7 +68,7 @@ git clone https://github.com/jungenius-stack/pitfall-expert.git && cd pitfall-ex
 
 Your agent said **"done"** — and the migration isn't. It agreed with the doomed plan, called single-run luck "reliable", and you found out when the bill arrived.
 
-**pitfall-expert** scans the task **before work starts**: it matches the task against a seven-domain library of 129 pitfall cards in `cards/` — each distilled from real incidents and peer-reviewed research — binds every blocking pit to an **executable verifier** (pre-declared decision table + executed-result write-back), and outputs a **structured honest report**: the blocking checklist comes first, then three blocks — ✅ what this scan actually confirmed / ❓ what you still need to check (each with a 5-minute follow-up action) / 🚫 what this scan could not see. Card bodies are written in Chinese; pass `--lang=en` (or `lang: "en"` over MCP) to prepend an English field glossary that maps every report section and field label.
+**pitfall-expert** scans the task **before work starts**: it matches the task against a five-domain library of 110 pitfall cards in `cards/` — each distilled from real incidents and peer-reviewed research — binds every blocking pit to an **executable verifier** (pre-declared decision table + executed-result write-back), and outputs a **structured honest report**: the blocking checklist comes first, then three blocks — ✅ what this scan actually confirmed / ❓ what you still need to check (each with a 5-minute follow-up action) / 🚫 what this scan could not see. Card bodies are written in Chinese; pass `--lang=en` (or `lang: "en"` over MCP) to prepend an English field glossary that maps every report section and field label.
 
 The failure modes come with receipts, because they've been measured: agents declare solvable tasks impossible (54.9% of WebArena failures), claim completion while the environment is unchanged (MAST), pass weak test suites (7.8% of "passing" SWE-bench patches are wrong), mistake single-run luck for reliability (pass^8 < 25%), and side with a wrong user over half the time (*Science*, 2026: 51%). Those exact findings are seed cards in this library — card counts live in `cards/`; trust the directory over any number in prose.
 
@@ -82,7 +82,7 @@ Matching runs locally over YAML cards, without engine network calls. Reports sti
 ```text
 # 踩坑报告 · ⚡ 快扫
 - 任务：帮我把 users.csv 按省份汇总人数，注意处理空值和重复行
-- 领域判定：代码（中） · 129 cards loaded and scored, not fact-checked
+- 领域判定：代码（中） · 110 cards loaded and scored, not fact-checked
 
 ## ✅ 已查证区（0 项）
 This engine does not execute verifiers or inspect external sources.
@@ -150,7 +150,7 @@ Your agent (or the CLI) scans the task against `cards/<domain>.yaml` — every c
 
 ## Card library: two layers (public core + personal-case templates)
 
-The 129 cards split by the `origin` field: **public layer** (116 cards, unmarked) — empirical/case/consensus-anchored universal pitfalls, shipped with the skill; **personal-case layer** (13 cards, `origin: personal-case`) — distilled from one real user's own missteps (a chain of research/procurement blunders, design-system battles, bugs hit while building this very project). The pitfall is universal; the origin is personal. They double as living templates for new users: follow the same recipe (real incident → generalize → independent evidence anchor), write your own mishaps as cards, swap them in — and the library becomes yours.
+The 110 cards split by the `origin` field: **public layer** (97 cards, unmarked) — empirical/case/consensus-anchored universal pitfalls, shipped with the skill; **personal-case layer** (13 cards, `origin: personal-case`) — distilled from one real user's own missteps (a chain of research/procurement blunders, design-system battles, bugs hit while building this very project). The pitfall is universal; the origin is personal. They double as living templates for new users: follow the same recipe (real incident → generalize → independent evidence anchor), write your own mishaps as cards, swap them in — and the library becomes yours.
 
 ## What it can catch
 
@@ -161,10 +161,10 @@ The 129 cards split by the `origin` field: **public layer** (116 cards, unmarked
 | Agent security | `agent-security.yaml` | MCP supply-chain poisoning, OAuth adapter RCE, indirect prompt injection triad, zero tool-call visibility, sampling reverse control, agent identity/credential abuse | physical isolation, zero-days |
 | Research / decisions | `research-decision.yaml` | "not-found ≠ non-existent" false negatives, unit-of-account mismatches, small-sample claims, rumor-driven analysis, hidden clause layers, advantage misattribution, judge-bias family (stable ≠ correct, judges miss bad answers, self-correction illusion, authority bias) | predicting the future, competitors' plans |
 | Science/ML | `science.yaml` | train/test leakage, join explosion/loss, cross-dashboard mismatch, backtest look-ahead, accuracy paradox, factuality scoring failure; table value misalignment, chart-contradiction non-refusal, statistical-test applicability errors, command-parameter mismatches, chart misreading with misleading-chart pre-checks | feature-engineering traps, experiment design |
-| Creative writing | `creative.yaml` | long-form consistency drift, lost-in-the-middle, slop/style convergence, weak AI judging of creative work, structure/pacing collapse | real reader taste, originality |
-| Strategy | `strategy.yaml` | advice omission bias (no inaction baseline/exit conditions), tone-framing sensitivity, uncalibrated self-reported confidence, automation bias (independent judgment first), game-theoretic opponent assumptions & AI-drafted commitments | real probability forecasting, non-public terms, replacing human accountability |
 
 Card counts live in `cards/` — trust the directory, not this table. What each domain can and cannot catch is maintained in `references/capability.md`.
+
+> 2026-12-20 domain contraction: `creative` and `strategy` were retired as whole domains (archived in `cards-archive/`); legacy `--domain strategy/creative` still resolves (to research-decision / science).
 
 ### ⚠️ What it does NOT protect you from (added 2026-12-03, after a real incident)
 
@@ -209,7 +209,7 @@ Numbers, not adjectives — every claim replay-tested:
 
 - **10/10** real failure-case replays passed (cards distilled from a 56K-char incident log);
 - **12/13** coverage on an *external* blind test — 13 real-world pitfalls from two practitioner talk transcripts (one uncovered item = collaboration-management domain, exactly where the capability table said "no cards");
-- **4 meta-pitfalls caught on ourselves** during development (e.g. an allow-list rule that silently passed `git push --force`) — logged openly in the [meta-pitfall registry](skills/pitfall-expert/references/meta-pitfalls.md), now 24 entries including two "looked like pure gain, rolled back same day" matching experiments;
+- **4 meta-pitfalls caught on ourselves** during development (e.g. an allow-list rule that silently passed `git push --force`) — logged openly in the [meta-pitfall registry](docs/maintainer/meta-pitfalls.md), now 24 entries including two "looked like pure gain, rolled back same day" matching experiments;
 - **Dual-source red-team reviews** (v0.6): a fresh-context subagent and an out-of-family GLM-4.6 each attacked the design; 20+ failure modes archived, 13 fixed ([red team](docs/红队评审-v1.md) / [adversarial review](docs/沉思评审-v1.md));
 - Two independent implementations (built in parallel on two platforms) converged on the same honesty axioms — merged in v0.4. A 411K-star tool ([REA](https://github.com/morluto/rea)) independently ships the same skill+engine+plugin distribution shape.
 

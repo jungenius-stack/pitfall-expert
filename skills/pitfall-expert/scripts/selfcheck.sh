@@ -95,8 +95,8 @@ else
   pass "副本一致性：无 tools/check-copies.sh（安装包/技能副本环境），已跳过"
 fi
 
-# 3. 机制与硬约束锚点（M13 验证器铸造 + 元坑登记簿为融合版独有）
-for anchor in "M13 | 验证器铸造" "元坑登记簿" "纸老虎"; do
+# 3. 机制与硬约束锚点（v1.0 刹车版：三条机制 + 元坑登记簿保留）
+for anchor in "三条机制" "三态披露" "回执=验证" "元坑登记簿" "纸老虎"; do
   grep -q "$anchor" "$SKILL_DIR/SKILL.md" && pass "SKILL.md 含关键锚点：$anchor" || fail "SKILL.md 缺锚点：$anchor"
 done
 
@@ -199,7 +199,7 @@ if [ -f "$ENGINE_DIR/src/cli.js" ] && command -v "$NODE_BIN" >/dev/null 2>&1; th
   OUT_EN=$("$NODE_BIN" "$ENGINE_DIR/src/cli.js" "migrate our pricing data, careful with timezone and float rounding" --tier standard 2>&1)
   RC_EN=$?
   [ $RC_EN -eq 0 ] && pass "冒烟扫描（英文任务）退出码 0" || fail "英文任务扫描失败（exit=${RC_EN}）：${OUT_EN}"
-  echo "$OUT_EN" | grep -qE "CODE-00[19]|CODE-011" && pass "英文任务命中预期坑卡（timezone/float）" || fail "英文任务未命中 CODE-009/CODE-011（双语 triggers 失效？）"
+  echo "$OUT_EN" | grep -qE "CODE-009" && pass "英文任务命中预期坑卡（timezone）" || fail "英文任务未命中 CODE-009（双语 triggers 失效？）"
 fi
 
 # 7. 报告机检自测（合格样例应通过，不合格样例应被拒，T0 紧凑样例应通过）

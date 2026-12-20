@@ -1,7 +1,7 @@
 {
   "name": "pitfall-expert",
-  "version": "0.8.37",
-  "description": "Catch the known pitfalls before your agent starts — 129 evidence-backed pitfall cards across seven domains. Each card pairs one avoidance move with one runnable check. The report says upfront what must be verified before you start, then separates what was checked / what you still need to check / what this scan could not see. Skill + MCP engine + hooks.",
+  "version": "0.9.0",
+  "description": "Catch the known pitfalls before your agent starts — 110 evidence-backed pitfall cards across five domains. Each card pairs one avoidance move with one runnable check. The report says upfront what must be verified before you start, then separates what was checked / what you still need to check / what this scan could not see. Skill + MCP engine + hooks.",
   "license": "MIT",
   "type": "commonjs",
   "repository": {
@@ -66,7 +66,8 @@
     "test": "node --test $(find . -name \"*.test.js\" -not -path \"*/node_modules/*\" | sort)",
     "selfcheck": "sh skills/pitfall-expert/scripts/selfcheck.sh",
     "gate": "node eval/gate.js",
-    "test:engine": "npm --prefix engine test"
+    "test:engine": "npm --prefix engine test",
+    "verifier-run": "node eval/verifier-run/run.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

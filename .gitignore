@@ -3,3 +3,6 @@ node_modules/
 __pycache__/
 *.pyc
 .zcode/
+
+# 本地专属记录：带模型名 / 本机会话统计的实验文档，不公开
+docs/local/
