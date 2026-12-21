@@ -48,3 +48,7 @@ jobs:
           echo "hook 四模式 ✓（block rc=$BLOCK_RC / read rc=$READ_RC / secret rc=$SECRET_RC / soft rc=$SOFT_RC+警告）"
       - name: hooks 门控测试（spawn 级）
         run: node --test hooks/test/gate.test.js
+      - name: dsh 插件测试
+        run: node --test dsh-plugin/test/plugin.test.mjs
+      - name: verifier 实跑（只读）
+        run: node eval/verifier-run/run.js

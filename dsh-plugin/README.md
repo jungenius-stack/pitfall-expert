@@ -37,8 +37,8 @@ pnpm dsh web --patch /绝对路径/pitfall-expert/dsh-plugin/cordis.yml
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PITFALL_HOOK_MODE` | `report` | report=先报告后放行；block=硬规则命中才拦（v0.7.8 分级语义，可被 cordis config.mode 覆盖） |
-| `PITFALL_HOOK_TIER` | `quick` | quick/standard/deep |
+| `PITFALL_HOOK_MODE` | `report` | report=先报告后放行（默认）；block=硬规则命中才拦；shadow=只记不拦不打印（记到 `hook-shadow.jsonl`，用来量本来会拦多少）；可被 cordis config.mode 覆盖 |
+| `PITFALL_HOOK_TIER` | `quick` | 新用 `quick`（默认）或 `deep`；`standard` 仅作旧兼容入口 |
 | `PITFALL_HOOK_LOG` | `0` | 1=拦截日志写 `~/.pitfall-expert/hook-log.jsonl`（与 hooks 层同一账本；cordis config.log: true 等效） |
 | `PITFALL_ENGINE_DIR` | 自动定位 | 引擎目录（显式设置时独占，无效不静默回退） |
 

@@ -33,7 +33,8 @@ function normalize(s) {
   return s
     .replace(/(运行票据：`)[0-9a-f]{12}/g, '$1<TICKET>')
     .replace(/(运行票据：`<TICKET>`（)[^｜]*/g, '$1<TIME>')
-    .replace(/--feedback-(ok|no) [0-9a-f]{12}/g, '--feedback-$1 <TICKET>');
+    .replace(/--feedback-(ok|no) [0-9a-f]{12}/g, '--feedback-$1 <TICKET>')
+    .replace(/--outcome [0-9a-f]{12}\b/g, '--outcome <TICKET>');
 }
 
 test('lang 缺省（zh）：不出现英文对照段，与历史输出一致', () => {
