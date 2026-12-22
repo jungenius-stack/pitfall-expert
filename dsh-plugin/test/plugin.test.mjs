@@ -50,7 +50,7 @@ test('block 模式：硬规则命令返回 deny', async () => {
 
     const decision = await handler({ name: 'Bash', arguments: { command: 'rm -rf ./build' } }, next);
     assert.strictEqual(decision.kind, 'deny', '硬规则命令应 deny');
-    assert.ok(decision.reason.includes('硬拦截规则'), 'deny 理由须点名规则来源');
+    assert.ok(decision.reason.includes('没有执行'), 'deny 须写清调用没有执行');
     assert.strictEqual(nextCalls.length, 0, 'deny 时不应调用 next');
   } finally {
     if (prev === undefined) delete process.env.PITFALL_HOOK_MODE; else process.env.PITFALL_HOOK_MODE = prev;
@@ -76,7 +76,7 @@ test('block 模式：写入真实密钥返回 deny（写入侧拦截旗舰）', 
   }
 });
 
-test('block 模式：扫描高危卡命中只警告不 deny（v0.7.8 词面匹配不配阻断权）', async () => {
+test('block 模式：普通任务的词面候选不触发提醒', async () => {
   const prev = process.env.PITFALL_HOOK_MODE;
   process.env.PITFALL_HOOK_MODE = 'block';
   try {
@@ -91,7 +91,7 @@ test('block 模式：扫描高危卡命中只警告不 deny（v0.7.8 词面匹�
     );
     assert.strictEqual(nextCalled, true, '高危卡命中应放行（软警告）');
     assert.strictEqual(decision.kind, 'allow');
-    assert.ok(ctx.logs.warn.some(m => m.includes('词面高危')), 'block 模式下词面高危须有提示');
+    assert.ok(!ctx.logs.warn.some(m => m.includes('待查线索')));
   } finally {
     if (prev === undefined) delete process.env.PITFALL_HOOK_MODE; else process.env.PITFALL_HOOK_MODE = prev;
   }
@@ -111,7 +111,7 @@ test('block 模式：软规则（curl|sh）放行但警告', async () => {
       () => { nextCalled = true; return { kind: 'allow' }; }
     );
     assert.strictEqual(nextCalled, true, '软规则应放行');
-    assert.ok(ctx.logs.warn.some(m => m.includes('软规则')), '软警告须进 warn 日志');
+    assert.ok(ctx.logs.warn.some(m => m.includes('没有被拦下')), '软警告须进 warn 日志');
   } finally {
     if (prev === undefined) delete process.env.PITFALL_HOOK_MODE; else process.env.PITFALL_HOOK_MODE = prev;
   }
@@ -132,10 +132,7 @@ test('block 模式：普通命令放行（调用 next）', async () => {
     );
     assert.strictEqual(nextCalled, true, '普通命令应放行');
     assert.deepStrictEqual(decision, { kind: 'allow' });
-    // 2026-11-23 区名改成「这次扫描确认了什么」；这条断言一直没同步（hooks 测试 11-30 同步过，插件测试漏了）。
-    // 契约不变：预报告不得自动认定任务已验证。
-    assert.ok(ctx.logs.info.some(m => m.includes('## ✅ 这次扫描确认了什么')), '插件日志里的预报告也不得自动认定任务已验证');
-    assert.equal(ctx.logs.info.some(m => m.includes('## ✅ 已查证区')), false, '旧的「已查证区」标题不该回流');
+    assert.ok(!ctx.logs.info.some(m => m.includes('扫描报告如下')));
   } finally {
     if (prev === undefined) delete process.env.PITFALL_HOOK_MODE; else process.env.PITFALL_HOOK_MODE = prev;
   }
@@ -151,12 +148,13 @@ test('report 模式（默认）：只报告不拦截', async () => {
     const handler = ctx.handlers['tools/pre-execute'];
     let nextCalled = false;
     const decision = await handler(
-      { name: 'Bash', arguments: { command: 'docker build -t app .' } },
+      { name: 'Bash', arguments: { command: 'git push origin main' } },
       () => { nextCalled = true; return { kind: 'allow' }; }
     );
     assert.strictEqual(nextCalled, true, 'report 模式一律放行');
     assert.strictEqual(decision.kind, 'allow');
-    assert.ok(ctx.logs.info.some(m => m.includes('预报告')), '报告应进日志');
+    assert.ok(ctx.logs.info.some(m => m.includes('扫描报告如下')), '报告应进日志');
+    assert.ok(ctx.logs.info.some(m => m.includes('git log --name-only --format= HEAD')));
   } finally {
     if (prev === undefined) delete process.env.PITFALL_HOOK_MODE; else process.env.PITFALL_HOOK_MODE = prev;
   }
@@ -170,7 +168,7 @@ test('琐碎命令直接放行不扫描', async () => {
   let nextCalled = false;
   await handler({ name: 'Bash', arguments: { command: 'ls -la' } }, () => { nextCalled = true; return { kind: 'allow' }; });
   assert.strictEqual(nextCalled, true);
-  assert.ok(!ctx.logs.info.some(m => m.includes('预报告')), '跳过时不应出报告');
+  assert.ok(!ctx.logs.info.some(m => m.includes('扫描报告如下')), '跳过时不应出报告');
 });
 
 test('引擎缺失时 fail-open 且显式告警', async () => {
@@ -187,7 +185,7 @@ test('引擎缺失时 fail-open 且显式告警', async () => {
       () => { nextCalled = true; return { kind: 'allow' }; }
     );
     assert.strictEqual(nextCalled, true, 'fail-open 放行');
-    assert.ok(ctx.logs.warn.some(m => m.includes('不得理解为没有坑')), '降解原因须显式');
+    assert.ok(ctx.logs.warn.some(m => m.includes('报告没有生成，也没有拦下这次调用')), '降解原因须显式');
   } finally {
     if (prev === undefined) delete process.env.PITFALL_ENGINE_DIR; else process.env.PITFALL_ENGINE_DIR = prev;
   }

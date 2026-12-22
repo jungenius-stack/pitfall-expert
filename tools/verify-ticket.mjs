@@ -130,4 +130,4 @@ if (row.schemaVersion === 2) {
   if (typeof row.task !== 'string' || !row.task.length || row.task !== task.slice(0, 60)) fail('旧账本任务前缀不符或不足；未输出任务原文。');
   console.log('⚠️ 旧账本仅核对前60字符，无法区分同前缀任务，不提供完整任务对应保证。');
 }
-console.log('✅ 验票通过：只核对上述新/旧记录的任务对应范围，不证明引擎执行未被伪造、验证器执行或结果正确。');
+console.log('✅ 验票通过。报告中的任务与本机账本记录的部分相符。这里没有重跑检查，也没有核对结果是否正确。');

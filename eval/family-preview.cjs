@@ -24,10 +24,8 @@ function buildFamilyPreview(result, cards) {
     if (byId.get(s.card.id) !== s.card) throw Error('命中卡与实验卡库不对应');
   }
   const baseline = buildReport(result);
-  const start = `## ❓ 需要你去查的（${ids.length} 项）`;
-  // 2026-11-30：报告标题从「盲区声明」改成「这次看不到什么」（用户不懂「盲区」）。
-  // 这里同时认两种，历史报告和新报告都能解析。
-  const ENDS = ['## 🚫 这次看不到什么', '## 🚫 盲区声明'];
+  const start = `## 待查线索（${ids.length} 条候选）`;
+  const ENDS = ['## 具体怎么查（还没跑）', '## 扫描记录'];
   const end = ENDS.find(e => baseline.includes(e));
   if (!end) throw Error('报告分区或实验标记有歧义');
   if (baseline.includes(MARK) || baseline.split(start).length !== 2 || baseline.split(end).length !== 2) {

@@ -36,7 +36,7 @@ node -e "const {loadCards}=require('./engine/src/scanner'); const r=loadCards('.
 
 ## 其他贡献类型
 
-- **机制改进（M1–M13）**：先开 Issue 提案，说明「哪个真实案例防不住」再动手；
+- **机制改进**：先开 Issue 提案，说明「哪个真实案例防不住」再动手；
 - **报告模板/机检脚本**：改完必须附双样例测试（合格 + 不合格各一，见 `tests/`），跑 `sh skills/pitfall-expert/scripts/selfcheck.sh` 全绿；
 - **案例库**：新增踩坑案例（含回放协议）是最高价值贡献——**未遂坑优先**（被拦下的坑、低损害小坑都是大坑的先导，海因里希 1:29:300）；
 - **元坑**：本技能/引擎/方法论自身翻车的记录，入 `docs/maintainer/meta-pitfalls.md`，不与用户任务坑混流。

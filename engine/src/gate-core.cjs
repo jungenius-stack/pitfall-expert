@@ -26,6 +26,30 @@ const TRIVIAL_CMDS = new Set([
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const BASH_TOOLS = new Set(['Bash', 'Shell', 'bash', 'shell']);
 
+function isReleasePreview(command) {
+  return /^npm\s+publish(?:\s|$)/.test(command) && /(?:^|\s)--dry-run(?:\s|=true(?:\s|$)|$)/.test(command)
+    || /^git\s+push(?:\s|$)/.test(command) && /(?:^|\s)(?:--dry-run|-n)(?:\s|$)/.test(command);
+}
+
+function commandPreflight(call) {
+  const name = call.name || call.tool || call.tool_name || call.toolName;
+  if (!BASH_TOOLS.has(name)) return null;
+  const input = call.arguments || call.input || call.tool_input || call.toolInput || {};
+  const command = String(input.command || '').trim();
+  if (isReleasePreview(command)) return null;
+  if (/^npm\s+publish(?:\s|$)/.test(command)) {
+    return { key: '发布', label: '发布/部署', word: 'npm publish' };
+  }
+  if (/^git\s+push(?:\s|$)/.test(command)) {
+    return { key: '外发', label: '推送到远端', word: 'git push' };
+  }
+  if (/^gh\s+repo\s+(?:create|edit)(?:\s|$)/.test(command) &&
+      /(?:^|\s)(?:--public(?:\s|$)|--visibility(?:=|\s+)public(?:\s|$))/.test(command)) {
+    return { key: '外发', label: '公开仓库', word: 'gh repo' };
+  }
+  return null;
+}
+
 /**
  * 从工具调用中提取任务描述。
  * call 形状按 harness 不同做防御：{ name, arguments } / { tool, input } / { tool_name, tool_input } / string
@@ -47,7 +71,9 @@ function extractTask(call) {
     const parts = cmd.split(/\s+/);
     const first = parts[0] || '';
     const two = parts.slice(0, 2).join(' ');
-    if (TRIVIAL_CMDS.has(first) || TRIVIAL_CMDS.has(two)) return { skip: true, reason: '琐碎命令' };
+    if ((TRIVIAL_CMDS.has(first) || TRIVIAL_CMDS.has(two)) && !commandPreflight(call)) {
+      return { skip: true, reason: '琐碎命令' };
+    }
     if (cmd.length < 8) return { skip: true, reason: '命令过短' };
     return { skip: false, task: cmd.slice(0, 800) };
   }
@@ -154,7 +180,17 @@ function highRiskCards(scanResult) {
   return (scanResult.matched || []).filter(s => isHighRisk(s.card));
 }
 
+function ruleNotice(cards, blocked = false, hard = blocked) {
+  const next = [];
+  if (cards.includes('CODE-006')) next.push(hard
+    ? '这条命令可能造成难以撤回的改动。先用只读方式核对目标，有备份就试一次恢复。'
+    : '这类命令可能执行下载的脚本，或改写 .env。先看清脚本内容或核对要写入的配置。');
+  if (cards.includes('CODE-027')) next.push('写入内容可能含凭据。检查要写入的内容，把凭据移到专用存储后再试。');
+  if (!next.length) next.push('先核对操作目标和会改动的内容。');
+  return `${blocked ? '踩坑专家已拦下这次调用，操作没有执行。' : '踩坑专家提醒：这次调用没有被拦下。'}${next.join('')}（规则 ${cards.join('、')}）`;
+}
+
 module.exports = {
   READONLY_TOOLS, TRIVIAL_CMDS, WRITE_TOOLS,
-  extractTask, buildInterceptRules, decideRules, isHighRisk, highRiskCards
+  isReleasePreview, commandPreflight, extractTask, buildInterceptRules, decideRules, isHighRisk, highRiskCards, ruleNotice
 };

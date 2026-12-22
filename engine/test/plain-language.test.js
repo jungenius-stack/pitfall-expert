@@ -135,16 +135,17 @@ test('空命中与卡库故障也不出现内部术语', () => fixture(dir => {
   const empty = buildReport(scan('zzzz-完全无关', { cardsDir: dir, source: 'diagnostic' }));
   assert.deepEqual(findJargon(empty), []);
   const broken = buildReport(scan('plain-fixture 任务', { cardsDir: path.join(dir, 'nope'), source: 'diagnostic' }));
-  assert.deepEqual(findJargon(broken), []);
+  // 路径来自临时目录随机后缀，可能恰好包含 M2 一类的编号。
+  assert.deepEqual(findJargon(broken.replaceAll(dir, '<临时目录>')), []);
   assert.ok(broken.includes('卡库读取出问题'));
 }));
 
 // ---------- 诚实边界不能为去术语而牺牲 ----------
 test('去黑话不牺牲诚实：✅ 区不是「已查证」、不承诺安全', () => fixture(dir => {
   const out = buildReport(scan('plain-fixture 任务', { cardsDir: dir, source: 'diagnostic' }));
-  assert.ok(out.includes('这次查了没有'), '须逐条声明「这次查了没有」');
-  assert.ok(out.includes('❓ 没有'), '须明确说没查');
-  assert.ok(/不等于|不代表|不能凭|别凭/.test(out), '须否定「无命中即安全」');
+  assert.match(out, /我还没检查你的环境/);
+  assert.match(out, /可能相关的线索/);
+  assert.doesNotMatch(out, /✅ 已查证/);
   assert.equal(out.includes('已验证通过'), false);
   assert.equal(out.includes('可以放行'), false);
 }));

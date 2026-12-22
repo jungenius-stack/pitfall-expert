@@ -38,11 +38,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       idempotentHint: false,
       openWorldHint: false
     },
-    description: '踩坑专家扫描引擎：在 AI 执行任务之前，对该任务做系统性风险预判。' +
-      '按领域坑卡库逐条对照，输出三块内容：查过什么（本次为空，引擎不跑检查）、需要你查什么（按字面筛出的候选）、这次看不到什么（盲区），外加一份待执行的检查清单。' +
-      '卡库覆盖五域：代码、数学、调研/决策、Agent 安全、科学/ML（旧 strategy/creative 已退役归档）；' +
-      '没有坑卡的领域（决策/战略、元任务）会在「这次看不到什么」里明说。' +
-      '当用户要求“踩坑/避坑/预判风险/动手前先查坑/premortem”，或任何任务执行前的风险审查场景时使用。',
+    description: '动手前把任务描述与本地卡库对照，找出值得先核对的线索。扫描不会执行检查，也不会读取目标环境。' +
+      '适合用户说「先踩坑」「查坑」或需要核对一次收不回的操作时使用。卡库覆盖代码、数学、调研/决策、Agent 安全和科学/ML。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -62,7 +59,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           type: 'string',
           enum: ['quick', 'standard', 'deep'],
           default: 'quick',
-          description: '扫描深度（两档运行时）：quick=快速过一遍（默认，只列候选，不给检查办法）；deep=深审（报告+待执行检查清单+风险排序和对抗追问）；standard=旧兼容入口（保留旧标准档行为，不建议新调用方使用）'
+          description: 'quick 默认给一屏建议。deep 给动手前的检查清单。standard 兼容旧调用。识别到不可逆动作时自动给深审。'
         },
         cards_dir: {
           type: 'string',
@@ -72,10 +69,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
           type: 'string',
           enum: ['zh', 'en'],
           default: 'zh',
-          description: 'Report language hint. zh (default) = header as-is. en = prepend an ' +
-            'English field-glossary so non-Chinese speakers can locate the verified / ' +
-            'unverified / blind-spot sections. Card bodies stay Chinese because the ' +
-            '110-card library is written in Chinese.'
+          description: '默认中文。en 在报告末尾加英文说明，卡片仍为中文。'
         }
       },
       required: ['task']
@@ -89,7 +83,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       idempotentHint: true,
       openWorldHint: false
     },
-    description: '记录一次扫描的后续结果（结果账 outcomes.jsonl，本机）：saved=真拦住了事；false-alarm=误报；false-verified=把没查的说成查过；missed=漏报。saved/false-verified 必须绑证据（cmd/expect/output/exit_code），落 16 位指纹。不存任务原文；PITFALL_LEDGER=off 时不写。',
+    description: '记录用户填报的扫描结果（本机 outcomes.jsonl）：saved=用户报告拦住了事；false-alarm=误报；false-verified=把没查的说成查过；missed=漏报。saved/false-verified 必须提供命中账本中的扫描票据和四项证据（cmd/expect/output/exit_code）。指纹只用于核对已保存的记录。不存任务原文；PITFALL_LEDGER=off 时不写。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -97,9 +91,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         verdict: { type: 'string', enum: ['saved', 'false-alarm', 'false-verified', 'missed'] },
         note: { type: 'string', description: '可选注记（≤200 字）' },
         cmd: { type: 'string', description: 'saved/false-verified 必填：复现那条检查的命令' },
-        expect: { type: 'string', description: '预期输出（可选）' },
-        output: { type: 'string', description: 'saved/false-verified 必填：实际输出（不要放凭据）' },
-        exit_code: { type: 'number', description: 'saved/false-verified 必填：命令退出码' }
+        expect: { type: 'string', description: 'saved/false-verified 必填：预期输出，可显式填空字符串' },
+        output: { type: 'string', description: 'saved/false-verified 必填：实际输出，可显式填空字符串（不要放凭据）' },
+        exit_code: { type: 'integer', description: 'saved/false-verified 必填：命令退出码' }
       },
       required: ['ticket', 'verdict']
     }
@@ -117,13 +111,13 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   const { task, domain = 'auto', cards_dir, lang = 'zh' } = args;
   // tier 不能给默认值再往下传：MCP 的 schema 默认值只有客户端会填，
   // 若这里兜成 'quick' 或 'standard'，引擎会把「没人指定」记成「调用方显式指定」；
-  // 不传 tier 时引擎按 DEFAULT_TIER=quick 处理。
+  // 引擎统一根据不可逆动作线索和请求档位定档。
   const tier = args.tier;
 
   // grill-me：需求是糊的 → 立刻退回（方法论 SOP 第 1 步）
   if (!task || typeof task !== 'string' || task.trim().length < 4) {
     return {
-      content: [{ type: 'text', text: '错误：task 为空或过短——需求是糊的，按方法论 SOP 第 1 步退回：请补充任务的具体内容、验收标准与边界条件。' }],
+      content: [{ type: 'text', text: '还没开始扫描。请在 task 里用一句话写清准备做什么。' }],
       isError: true
     };
   }
@@ -135,7 +129,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   } catch (e) {
     // 诚实架构：引擎故障本身必须显式披露，不得静默放行
     return {
-      content: [{ type: 'text', text: `扫描失败：${e.message}\n\n按诚实架构披露：本次未产出任何风险报告，故障原因如上。不得将此失败理解为“没有坑”。` }],
+      content: [{ type: 'text', text: `扫描失败，这次没有生成报告。原因：${e.message}\n请检查报错里提到的文件或参数，再用原任务重试。` }],
       isError: true
     };
   }
@@ -144,10 +138,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error(`[pitfall-expert] engine v${engineVersion} ready (stdio)`);
+  console.error(`[pitfall-expert] MCP 扫描服务已就绪（v${engineVersion}，stdio）。`);
 }
 
 main().catch(e => {
-  console.error('[pitfall-expert] fatal:', e);
+  console.error('[pitfall-expert] MCP 扫描服务没能启动。请检查启动配置后重试。', e);
   process.exit(1);
 });

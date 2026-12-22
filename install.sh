@@ -214,7 +214,7 @@ if [ "$installed" = "0" ]; then
 fi
 
 say ""
-say "装好了。对话里说「先踩坑：我要 <任务>」或英文 'pitfall-check this: <task>' 即可触发。"
+say "技能已安装。打开新对话，输入「先踩坑：比较两个笔记工具，选一个写周报」，看能否收到一屏建议。"
 
 # ---------- 全局规则块（叫车说明）：这是「满血」和「半血」的分界 ----------
 if [ "$HAVE_BLOCK" = "yes" ]; then
@@ -261,14 +261,14 @@ say "升级 = 重新跑本脚本（幂等，只更新标记区与本技能建的
 say ""
 if command -v node >/dev/null 2>&1; then
   if node -e "require('$REPO_ROOT/engine/src/scanner.js')" >/dev/null 2>&1; then
-    say "✓ 引擎依赖已就绪：命令行扫描 node engine/src/cli.js \"任务\" --tier standard ｜ MCP 见 README"
+    say "✓ 命令行可用。试跑：node engine/src/cli.js \"比较两个笔记工具，选一个写周报\"。MCP 接法见 README。"
   elif command -v npm >/dev/null 2>&1; then
     say "… 安装引擎依赖（npm install，运行依赖两个包）"
     NPM_LOG="$(cd "$REPO_ROOT" && npm install --omit=dev --no-audit --no-fund 2>&1)"
     if node -e "require('$REPO_ROOT/engine/src/scanner.js')" >/dev/null 2>&1; then
-      say "✓ 引擎依赖已安装：命令行扫描 node engine/src/cli.js \"任务\" --tier standard ｜ MCP 见 README"
+      say "✓ 命令行依赖已安装。试跑：node engine/src/cli.js \"比较两个笔记工具，选一个写周报\"。MCP 接法见 README。"
     else
-      say "⚠ npm install 未成功（网络/registry？）——技能已装好可用；引擎需手动：cd \"$REPO_ROOT\" && npm install"
+      say "⚠ 命令行依赖没有装齐。对话技能仍可用。看上面的 npm 错误，修好后在 \"$REPO_ROOT\" 运行 npm install。"
       printf '%s\n' "$NPM_LOG" | tail -3 | sed 's/^/    /'
     fi
   else

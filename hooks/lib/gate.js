@@ -36,12 +36,24 @@ const engineDir = process.env.PITFALL_ENGINE_DIR || path.resolve(__dirname, '../
 const mode = process.env.PITFALL_HOOK_MODE || 'report';
 const tier = process.env.PITFALL_HOOK_TIER || 'quick';
 
-const { extractTask, buildInterceptRules, decideRules, highRiskCards } = require(path.join(engineDir, 'src/gate-core.cjs'));
+if (process.env.PITFALL_HOOK_DISABLE === '1') process.exit(0);
+
+let gate;
+try {
+  gate = require(path.join(engineDir, 'src/gate-core.cjs'));
+} catch (error) {
+  if (mode !== 'shadow') {
+    const status = event === 'UserPromptSubmit' ? '' : '这次调用没有被拦下。';
+    emit(`踩坑专家没能启动扫描。${status}请检查引擎目录 ${engineDir}。原因：${error.message}`);
+  }
+  process.exit(0);
+}
+const { extractTask, buildInterceptRules, decideRules, highRiskCards, ruleNotice } = gate;
 
 function loadScanner() {
   const scanner = require(path.join(engineDir, 'src/scanner'));
   const { buildReport } = require(path.join(engineDir, 'src/report'));
-  return { scan: scanner.scan, loadCards: scanner.loadCards, buildReport };
+  return { scan: scanner.scan, loadCards: scanner.loadCards, detectIrreversibleHints: scanner.detectIrreversibleHints, buildReport };
 }
 
 /** 拦截规则表：从卡库构建（fail-open：构建失败=无规则拦截） */
@@ -69,25 +81,20 @@ function toolNameOf(json) {
 }
 
 function main(json) {
-  if (process.env.PITFALL_HOOK_DISABLE === '1') { process.exit(0); }
-  if (!fs.existsSync(path.join(engineDir, 'src/cli.js'))) { process.exit(0); } // fail-open
-
   if (event === 'UserPromptSubmit') {
+    if (mode === 'shadow') process.exit(0);
     const prompt = String(json.prompt || json.user_prompt || '').trim();
     if (prompt.length < 4) { process.exit(0); }
     let report;
     try {
-      const { scan, buildReport } = loadScanner();
+      const { scan, detectIrreversibleHints, buildReport } = loadScanner();
+      if (!detectIrreversibleHints(prompt.slice(0, 2000)).length) process.exit(0);
       report = buildReport(scan(prompt.slice(0, 2000), { tier, domain: 'auto', source: 'hook' }));
     } catch (e) {
-      emit('【踩坑专家值班】引擎扫描失败——按诚实架构披露：本次未产出风险报告，不得理解为"没有坑"。需要时手动调用 scan_task。');
+      emit(`踩坑专家没能生成扫描报告。原因：${e.message}。请检查引擎目录，再单独重试扫描。`);
       process.exit(0);
     }
-    emit('【踩坑专家值班】以下是对本次请求的快速预报告（完整审查请说"用踩坑专家标准档/深审审查"）：');
-    emit('');
     emit(report);
-    emit('');
-    emit('【值班规则】下面这些卡都只是候选、一项都没查过：先确认和你的任务对不对得上，再按授权去做检查；不能因为卡有出处、字面对得上、或者有票据，就当成已经没问题。「这次看不到什么」那一节的原文要如实告知用户，不许删改弱化。');
     process.exit(0);
   }
 
@@ -117,20 +124,13 @@ function main(json) {
   // 文案按护栏研究（2026-12-19）：具体异常 + 后果 + 行动（三要素；该研究标注为未验证推论，但成本低）
   if (d.decision === 'block') {
     const cards = [...new Set(d.hits.filter(h => h.tier === 'hard').map(h => h.cardId))];
-    // 取卡标题，让「具体异常」不只是个编号
-    let titles = '';
-    try {
-      const { loadCards } = loadScanner();
-      const byId = new Map((loadCards().cards || []).map(c => [c.id, c.title || '']));
-      titles = cards.map(id => `${id} ${byId.get(id) || ''}`.trim()).join('；');
-    } catch (_) { titles = cards.join(', '); }
     if (mode === 'block') {
       appendLog({ ts: new Date().toISOString(), event, mode, decision: 'hard_block', tool, rules: cards, input: digest });
-      process.stderr.write(`【踩坑专家·阻断】具体异常：命中硬拦截规则 ${titles}——这次调用属于不可逆/泄密类操作。\n后果：执行后收不回（删除/强推/密钥落盘）。\n被拦内容摘要：${digest.slice(0, 120)}\n行动：先确认目标与备份，再人工执行；或设 PITFALL_HOOK_MODE=report 改为只报告（规则来自坑卡 intercept 字段，可解释可审计）。\n`);
+      process.stderr.write(ruleNotice(cards, true) + '\n');
       process.exit(2);
     }
     appendLog({ ts: new Date().toISOString(), event, mode, decision: 'hard_warn', tool, rules: cards, input: digest });
-    emit(`【踩坑专家·🔴 高危】命中硬拦截规则（${cards.join(', ')}）——report 模式未拦截。此操作不可逆/涉密，请人工确认后再执行（block 模式会直接拦下）。\n`);
+    emit(ruleNotice(cards, false, true));
   }
 
   // 琐碎命令跳过前，软规则警告必须先浮出（echo x > .env 首词是 echo——警告不能被跳过启发式吞掉）
@@ -138,7 +138,7 @@ function main(json) {
   if (ext.skip) {
     if (softRuleCards.length > 0) {
       appendLog({ ts: new Date().toISOString(), event, mode, decision: 'soft_warn', tool, rules: softRuleCards, cards: [], input: digest });
-      process.stderr.write(`【踩坑专家·警告】软规则（${softRuleCards.join(', ')}）——已放行，请复核本次调用。\n`);
+      process.stderr.write(ruleNotice(softRuleCards) + '\n');
     }
     process.exit(0);
   }
@@ -146,12 +146,13 @@ function main(json) {
   let report;
   let result;
   try {
-    const { scan, buildReport } = loadScanner();
+    const { scan, detectIrreversibleHints, buildReport } = loadScanner();
+    if (!d.decision && (d.channel !== 'Bash' || !detectIrreversibleHints(ext.task).length)) process.exit(0);
     result = scan(ext.task, { tier, domain: 'auto', source: 'hook' });
     report = buildReport(result); // 只扫一次（v0.7.8 前的 block 路径扫两遍）
   } catch (e) {
     appendLog({ ts: new Date().toISOString(), event, mode, decision: 'error', tool, input: digest });
-    emit('【踩坑专家】引擎扫描失败（已放行）——按诚实架构披露：本次未产出风险报告，不得理解为"没有坑"。');
+    emit(`踩坑专家扫描失败，没有生成报告，也没有拦下这次调用。原因：${e.message}。请先核对操作目标，再单独扫描一次。`);
     process.exit(0); // fail-open：门控故障不阻塞工作流，但显式披露
   }
 
@@ -163,17 +164,15 @@ function main(json) {
       ts: new Date().toISOString(), event, mode, decision: 'soft_warn', tool,
       rules: softRuleCards, cards: high.map(s => s.card.id), input: digest
     });
-    process.stderr.write(`【踩坑专家·警告】软规则（${softRuleCards.join(', ')}）——已放行，请复核本次调用。\n`);
+    process.stderr.write(ruleNotice(softRuleCards) + '\n');
   } else {
     appendLog({ ts: new Date().toISOString(), event, mode, decision: 'pass', tool, cards: high.map(s => s.card.id), input: digest });
   }
   if (mode === 'block' && high.length > 0) {
-    emit(`【踩坑专家】block 模式：词面高危 ${high.length} 项（${high.map(s => s.card.id).join(', ')}）未阻断——阻断仅限确定性硬规则（词面匹配不配阻断权），详见下方报告。`);
+    emit(`描述里有 ${high.length} 条待查线索，见下方报告。`);
   }
 
-  emit(mode === 'block'
-    ? '【踩坑专家】扫描完成（block 模式：未命中硬规则）。'
-    : '【踩坑专家·预报告】本次工具调用已快扫（未拦截；硬规则拦截请设 PITFALL_HOOK_MODE=block）：');
+  if (d.decision !== 'block') emit('踩坑专家没有拦下这次调用。');
   emit('');
   emit(report);
   process.exit(0);

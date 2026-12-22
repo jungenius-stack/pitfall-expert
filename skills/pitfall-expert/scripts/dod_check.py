@@ -186,7 +186,8 @@ def check_report(path: Path) -> int:
     # 门 4（2026-12-20 本地翻车回放补）：主对话复核写「不一致」= 结论已被自己的复核推翻，
     # 必须退回补查，不能当成品交付。只抓「不一致」字样；没写复核行不在此门卡（仍按旧结构项提示）。
     review_field = _conclusion_field(concl, r"主对话复核")
-    inconsistent = bool(review_field and "不一致" in review_field)
+    evidence_reviews = re.findall(r"^-\s*主对话复核[^\n]*", text, re.M)
+    inconsistent = any("不一致" in review for review in [review_field or "", *evidence_reviews])
     item(4, "主对话复核没有写「不一致」", not inconsistent,
          "主对话复核写的是「不一致」：结论与复核冲突，须退回补查后再交付")
 

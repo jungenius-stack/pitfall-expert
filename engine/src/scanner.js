@@ -12,6 +12,7 @@ const os = require('os');
 const path = require('path');
 const yaml = require('js-yaml');
 const crypto = require('crypto');
+const { isReleasePreview, commandPreflight } = require('./gate-core.cjs');
 
 const DEFAULT_CARDS_DIR = path.resolve(__dirname, '../../cards');
 
@@ -141,10 +142,10 @@ function triggerVariants(tl) {
   return vs;
 }
 
-// ---------- 档位线索与中间地带形态（字面匹配，只做提示不做判定）----------
+// ---------- 档位线索与中间地带形态（字面匹配）----------
 // 来源：references/tier-triggers.md「不可逆/高危动作显式清单」9 组 + SKILL.md L4 中间地带。
 // 三条边界写在这里，防止日后被当成风险判断：
-//   1. 只认字面：命中即提示「按 L0 应锁标准档以上」，未命中**不等于**安全
+//   1. 只认字面：命中即生成深审报告，未命中不等于安全
 //      （tier-triggers.md 判读规则 5：清单是下界不是上界）；
 //   2. 不做环境判断：任务自称「测试/本地」照样提示——环境归属是要攻击的假设，不是可采信前提；
 //   3. 每组只记第一个命中的代表词，报告里不铺开整张表（铺开=报告通胀）。
@@ -154,7 +155,7 @@ const IRREVERSIBLE_GROUPS = [
   // 触发「删除数据」自查——前者 git 能回滚、后者不能。反向词只看紧邻窗口，不做语义理解。
   { key: '删除', label: '删除数据', words: ['删除', '删掉', '删库', '清空', '清理', 'drop', 'delete', 'truncate', 'rm -rf'], unless: ['代码', '文件', '死代码', '冗余', '注释', '分支', '函数', '变量'] },
   { key: 'force', label: 'force 类操作', words: ['强推', '强制覆盖', '覆盖写', 'force push', '--force', 'reset --hard'] },
-  { key: '发布', label: '发布/部署', words: ['上线', '发布', '部署', '发版', '发新版本', '版本到 npm', 'deploy', 'publish', 'release', 'go live', 'roll out'] },
+  { key: '发布', label: '发布/部署', words: ['上线', '发布', '部署', '发版', '发个版', '发新版本', '发一个新版本', '发个新版本', '版本到 npm', 'deploy', 'publish', 'release', 'go live', 'roll out'] },
   // 裸 post 不进表：代码任务里 post 多指 HTTP 方法，误命中面太大；只留明确的外发动作。
   // 2026-12-19 基准补词：「把项目推到 GitHub 公开仓库」「把仓库设为公开」这两句最自然的说法，
   // 原来一个都命中不了（只有「对外发布」「发公告」）。基准三任务里两个被引擎判成「没识别到
@@ -175,7 +176,7 @@ const IRREVERSIBLE_GROUPS = [
     // 2026-12-19 基准补词：「把旧电脑的数据搬到新电脑，搬完格式化」这句，原来一个组都命中不了。
     '搬到', '搬过去', '搬数据', '迁到', '换机', '换电脑', '旧机器', '旧电脑', '格式化', '抹掉', '抹机', 'wipe', 'factory reset'],
     unless: ['电话', '多少钱', '报价', '师傅', '公司'] },
-  { key: '生产', label: '连生产库/生产凭据', words: ['生产', '线上', 'prod', 'production', 'credentials', 'credential', '密钥', 'secret'] }
+  { key: '生产', label: '生产环境或凭据', words: ['生产', '线上', 'prod', 'production', 'credentials', 'credential', '密钥', 'secret'] }
 ];
 
 // 中间地带（杠铃两端）只认「全量/切换」形态；单点删除不算此形态（它仍会走上面的不可逆提示）。
@@ -228,7 +229,16 @@ function matchHintGroups(text, groups) {
 }
 
 function detectIrreversibleHints(task) {
-  return matchHintGroups(task, IRREVERSIBLE_GROUPS);
+  // 只排除明确在讨论流程的分句。同一句后续要求实际发布时，仍保留其线索。
+  const clauses = String(task || '').split(/[，。！？；,!?;\n]|然后|再(?=发|部署|上线)/);
+  const execution = clauses.filter(clause =>
+    !isReleasePreview(clause.trim()) &&
+    !/^\s*(?:请|先|帮我)*\s*(?:讨论|解释|梳理|设计|了解)(?:一下)?(?:如何|怎么)?(?:发版|发布|部署|上线)(?:的)?(?:流程|步骤|方案)\s*$/.test(clause)
+  );
+  const hints = matchHintGroups(execution.join('，'), IRREVERSIBLE_GROUPS);
+  const command = commandPreflight({ name: 'Bash', arguments: { command: task } });
+  if (command && !hints.some(hint => hint.key === command.key)) hints.push(command);
+  return hints;
 }
 
 function detectMidzoneHints(task) {
@@ -485,14 +495,25 @@ function normalizeOutcomeVerdict(input) {
   return OUTCOME_VERDICTS.has(v) ? v : null;
 }
 
-// 指纹绑定（2026-12-20 借鉴 unlazy 的 gate 契约，本地简化版）：
-//   一条「真救场 / 假已查证」必须绑着 命令 + 预期输出 + 实际输出 + 退出码；
-//   fingerprint = sha256(命令 + 预期输出 + 退出码 + 实际输出) 的前 16 位。
-//   之后可用 --verify-outcome 重跑该命令核指纹：对不上 = 证据已过期（stale），不得再过账。
 const VERDICTS_WITH_EVIDENCE = new Set(['saved', 'false_verified']);
+// 保留旧指纹算法。它只覆盖四项填报字段，可核对一致性，不能证明现场或防伪。
 function outcomeFingerprint(cmd, expect, exitCode, output) {
   const s = [String(cmd || ''), String(expect || ''), String(exitCode === undefined || exitCode === null ? '' : exitCode), String(output || '')].join('\u0000');
   return crypto.createHash('sha256').update(s, 'utf8').digest('hex').slice(0, 16);
+}
+
+function hasOutcomeEvidence({ cmd, expect, output, exitCode }) {
+  return typeof cmd === 'string' && cmd.trim().length > 0 &&
+    typeof expect === 'string' && typeof output === 'string' && Number.isSafeInteger(exitCode);
+}
+
+function readLedgerRows(file) {
+  return fs.readFileSync(file, 'utf8').split('\n').flatMap(line => {
+    try {
+      const row = JSON.parse(line);
+      return row && typeof row === 'object' ? [row] : [];
+    } catch { return []; }
+  });
 }
 
 function recordOutcome(ticket, verdictInput, note, evidenceOpts = {}) {
@@ -500,35 +521,42 @@ function recordOutcome(ticket, verdictInput, note, evidenceOpts = {}) {
   if (process.env.PITFALL_LEDGER === 'off') return { ok: false, error: '账本已关闭（PITFALL_LEDGER=off），结果未记录' };
   const verdict = normalizeOutcomeVerdict(verdictInput);
   if (!verdict) return { ok: false, error: '结果判定不对：应为 saved / false-alarm / false-verified / missed（也接受下划线写法）' };
-  // 证据门（2026-12-20 升级）：saved / false_verified 必须绑命令+输出+退出码，否则就是一句空话
-  const cmd = evidenceOpts.cmd ? String(evidenceOpts.cmd).trim().slice(0, 500) : '';
-  const expect = evidenceOpts.expect ? String(evidenceOpts.expect).trim().slice(0, 300) : '';
-  const output = evidenceOpts.output ? String(evidenceOpts.output).trim().slice(0, 500) : '';
-  const exitCode = evidenceOpts.exitCode === undefined || evidenceOpts.exitCode === null ? null : Number(evidenceOpts.exitCode);
-  if (VERDICTS_WITH_EVIDENCE.has(verdict) && (!cmd || !output || exitCode === null || Number.isNaN(exitCode))) {
-    return { ok: false, error: `${verdict} 必须绑证据：加 --cmd <命令> --expect <预期输出> --output <实际输出> --exit <退出码>，再用 --verify-outcome <票据> 核对指纹（没有证据的「救场」不算数）` };
+  const { cmd, expect, output, exitCode: rawExitCode } = evidenceOpts;
+  const exitCode = typeof rawExitCode === 'string' && /^-?\d+$/.test(rawExitCode) ? Number(rawExitCode) : rawExitCode;
+  const evidence = { cmd, expect, output, exitCode };
+  const complete = hasOutcomeEvidence(evidence) && [cmd, expect, output].every(field => !field.includes('\u0000'));
+  const requiresEvidence = VERDICTS_WITH_EVIDENCE.has(verdict);
+  if (requiresEvidence && !complete) {
+    return { ok: false, error: `${verdict} 必须绑证据：明确提供 --cmd <命令> --expect <预期输出> --output <实际输出> --exit <整数退出码>，预期和实际输出可以为空。` };
   }
   try {
     const dir = path.join(os.homedir(), '.pitfall-expert');
+    if (requiresEvidence) {
+      let hit;
+      try {
+        hit = readLedgerRows(path.join(dir, 'hits.jsonl')).find(row => row.ticket === ticket);
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+      }
+      if (!hit || hit.probe || isProbeSource(hit.source)) {
+        return { ok: false, error: '需要命中账本里实际扫描生成的票据，测试或诊断票据不能用于这项填报。' };
+      }
+    }
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const file = path.join(dir, 'outcomes.jsonl');
     let rows = [];
     try {
-      rows = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim()).flatMap(l => {
-        try { return [JSON.parse(l)]; } catch { return []; }
-      });
-    } catch { /* 第一次 */ }
+      rows = readLedgerRows(file);
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
     const claimId = 'SCAN';
     const existing = rows.find(r => r.ticket === ticket);
     const now = new Date().toISOString();
     const text = note === undefined || note === null ? '' : String(note).trim().slice(0, 200);
     const claim = { id: claimId, verdict, note: text, evidence: text };
-    if (cmd && output && exitCode !== null) {
-      claim.cmd = cmd;
-      if (expect) claim.expect = expect;
-      claim.output = output;
-      claim.exitCode = exitCode;
-      claim.fingerprint = outcomeFingerprint(cmd, expect, exitCode, output);
+    if (complete) {
+      Object.assign(claim, evidence, { fingerprint: outcomeFingerprint(cmd, expect, exitCode, output) });
     }
     const prevClaims = existing && Array.isArray(existing.claims) ? existing.claims : [];
     const claims = prevClaims.filter(c => (c && c.id) !== claimId).concat([claim]);
@@ -550,47 +578,45 @@ function recordOutcome(ticket, verdictInput, note, evidenceOpts = {}) {
 }
 
 /**
- * 重跑一条结果的绑定命令并核对指纹（--verify-outcome）。
- * 指纹对不上 = 证据已过期（stale）；不是「救场作废」，是「这条证据得重跑」。
- * 返回 {ok, status: 'valid'|'stale'|'missing'|'error', message}
+ * 只读结果账，用存下来的四项证据字段核对指纹（--verify-outcome）。
  */
 function verifyOutcome(ticket) {
   if (!/^[0-9a-f]{12}$/.test(String(ticket || ''))) return { ok: false, status: 'error', error: '票据格式不对' };
   const file = path.join(os.homedir(), '.pitfall-expert', 'outcomes.jsonl');
-  let rows = [];
+  let rows;
   try {
-    rows = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim()).flatMap(l => {
-      try { return [JSON.parse(l)]; } catch { return []; }
-    });
-  } catch { return { ok: false, status: 'missing', error: '没有结果账（outcomes.jsonl）' }; }
+    rows = readLedgerRows(file);
+  } catch (e) {
+    if (e.code === 'ENOENT') return { ok: false, status: 'missing', error: '没有结果账（outcomes.jsonl）' };
+    return { ok: false, status: 'error', error: `结果账读取失败：${e.message}` };
+  }
   const row = rows.find(r => r.ticket === ticket);
   if (!row) return { ok: false, status: 'missing', error: `结果账里没有票据 ${ticket}` };
-  const claims = (row.claims || []).filter(c => c && c.cmd && typeof c.fingerprint === 'string');
-  if (!claims.length) return { ok: false, status: 'missing', error: `票据 ${ticket} 没有绑命令的证据（老式注记式结果无法核指纹）` };
-  const out = [];
-  for (const c of claims) {
-    let actual = '', code = null;
-    try {
-      const r = require('child_process').spawnSync('/bin/sh', ['-c', c.cmd], { encoding: 'utf8', timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
-      actual = ((r.stdout || '') + (r.stderr || '')).trim();
-      code = r.status;
-    } catch (e) { actual = String(e && e.message || e); code = null; }
-    const fp = outcomeFingerprint(c.cmd, c.expect || '', code, actual.slice(0, 500));
-    const valid = fp === c.fingerprint;
-    out.push({ claim: c.id, valid, expected: c.fingerprint, actual: fp });
+  const claims = Array.isArray(row.claims) ? row.claims : [row];
+  let incomplete = claims.length === 0;
+  for (const claim of claims) {
+    if (!claim || !hasOutcomeEvidence(claim) || typeof claim.fingerprint !== 'string' || !claim.fingerprint) {
+      incomplete = true;
+      continue;
+    }
+    const { cmd, expect, exitCode, output, fingerprint } = claim;
+    if (outcomeFingerprint(cmd, expect, exitCode, output) !== fingerprint) {
+      return { ok: false, status: 'mismatch', error: `票据 ${ticket} 的证据字段与保存的指纹不一致` };
+    }
   }
-  return { ok: out.every(x => x.valid), status: out.every(x => x.valid) ? 'valid' : 'stale', results: out };
+  if (incomplete) return { ok: false, status: 'insufficient', error: `票据 ${ticket} 证据不足，缺少可核对的证据字段或指纹` };
+  return { ok: true, status: 'valid' };
 }
 
 // ---------- 主扫描流程 ----------
 
 function scan(task, opts = {}) {
-  // 两档运行时兼容映射：无参数默认实际走 quick；deep 显式走深审；
-  // 旧 --tier standard 仍被 TIERS 识别为显式指定的旧兼容入口。
-  const tier = TIERS[opts.tier] ? opts.tier : DEFAULT_TIER;
-  // 档位来源：显式传了合法值才算 explicit；传了非法值或没传都算 default。
-  // 报告头的「定级理由」靠这个区分「调用方定的」和「引擎兜底默认的」——两者责任不同，不能混。
-  const tierSource = TIERS[opts.tier] ? 'explicit' : 'default';
+  const irreversible = detectIrreversibleHints(task);
+  const explicitTier = Object.hasOwn(TIERS, opts.tier);
+  const requestedTier = explicitTier ? opts.tier : DEFAULT_TIER;
+  const requiresDeep = irreversible.length > 0 && requestedTier !== 'deep';
+  const tier = requiresDeep ? 'deep' : requestedTier;
+  const tierSource = requiresDeep ? 'irreversible' : explicitTier ? 'explicit' : 'default';
   let requestedDomain = opts.domain || 'auto';
   if (LEGACY_DOMAIN_ALIASES[requestedDomain]) requestedDomain = LEGACY_DOMAIN_ALIASES[requestedDomain];
   const { cards, errors: sourceErrors, versions: cardVersions } = loadCards(opts.cardsDir);
@@ -653,10 +679,8 @@ function scan(task, opts = {}) {
     task,
     tier,
     tierSource,
-    // 档位线索：只作报告头的提示语料，不抬档、不降档，也不改 tier 字段。
-    // tier 由调用方传入（默认 quick；旧 standard 为兼容入口），引擎无权替用户定级——这里只说明「若要按 L0 自查，看到什么线索」。
     tierHints: {
-      irreversible: detectIrreversibleHints(task),
+      irreversible,
       midzone: detectMidzoneHints(task)
     },
     source: opts.source || 'unknown',

@@ -28,7 +28,7 @@ for (const c of cases) {
     assert.equal(JSON.stringify(r), snapshot);
     assert.equal(stripPreview(candidate), baseline);
     assert.equal(candidate.slice(candidate.indexOf('## 具体怎么查')), baseline.slice(baseline.indexOf('## 具体怎么查')));
-    assert.ok(candidate.includes('## ✅ 这次扫描确认了什么'));
+    assert.ok(candidate.includes('我还没检查你的环境'));
     for (const s of r.matched) {
       assert.equal(candidate.split(`### [${s.card.id}]`).length - 1, 1);
       assert.ok(candidate.includes(s.card.evidence.source));
@@ -78,7 +78,7 @@ test('母子预览：缺命中卡、重复命中、伪标题或分区边界均�
   assert.throws(() => buildFamilyPreview(r, []));
   for (const tier of ['quick', 'deep']) assert.throws(() => buildFamilyPreview({...r, tier}, lib));
   assert.throws(() => buildFamilyPreview({...r, matched: [...r.matched, r.matched[0]]}, lib));
-  for (const marker of ['\n### [FX-INJECTED] 假标题\n', '\n## 🚫 这次看不到什么\n', '\n<!-- family-preview --> injected\n']) {
+  for (const marker of ['\n### [FX-INJECTED] 假标题\n', '\n## 具体怎么查（还没跑）\n', '\n<!-- family-preview --> injected\n']) {
     const old = lib[0].symptom;
     try {lib[0].symptom += marker; assert.throws(() => buildFamilyPreview(r, lib));}
     finally {lib[0].symptom = old;}
@@ -96,5 +96,5 @@ test('母子预览：多个同母子卡检查各保留，空命中不发安全�
   const empty = scan('unrelatedtoken', {tier: 'standard', cardsDir: dir, source: 'diagnostic'});
   const out = buildFamilyPreview(empty, lib);
   assert.equal(out.candidate, out.baseline);
-  assert.ok(out.candidate.includes('不等于任务没有风险'));
+  assert.ok(out.candidate.includes('暂时没找到需要先停下的线索') || out.candidate.includes('我还没检查你的环境'));
 }));

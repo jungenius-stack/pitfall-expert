@@ -191,8 +191,8 @@ if [ -f "$ENGINE_DIR/src/cli.js" ] && command -v "$NODE_BIN" >/dev/null 2>&1; th
   OUT=$("$NODE_BIN" "$ENGINE_DIR/src/cli.js" "帮我把 users.csv 按省份汇总人数，注意空值和重复行" --tier standard 2>&1)
   RC=$?
   [ $RC -eq 0 ] && pass "冒烟扫描（中文任务）退出码 0" || fail "冒烟扫描失败（exit=${RC}）：${OUT}"
-  for zone in "✅" "❓" "🚫"; do
-    echo "$OUT" | grep -q "$zone" && pass "报告含三区标记 $zone" || fail "报告缺三区标记 $zone"
+  for phrase in '我还没检查你的环境' '待查线索' '扫描范围'; do
+    echo "$OUT" | grep -q "$phrase" && pass "报告含 $phrase" || fail "报告缺少 $phrase"
   done
   echo "$OUT" | grep -q "CODE-013" && pass "冒烟任务命中预期坑卡 CODE-013" || fail "冒烟任务未命中 CODE-013"
   # 英文任务：验证英文 triggers 生效（元坑⑩回归测试）

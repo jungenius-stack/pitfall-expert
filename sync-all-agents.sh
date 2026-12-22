@@ -11,7 +11,7 @@ SKILL_SRC="$REPO_ROOT/skills/pitfall-expert"
 CARDS_SRC="$REPO_ROOT/cards"
 NAME="pitfall-expert"
 CHECK_ONLY="${1:-}"
-BACKUP_ROOT="$HOME/.pitfall-sync-backups"
+BACKUP_ROOT="${PITFALL_SYNC_BACKUP_ROOT:-$HOME/.pitfall-sync-backups}"
 KEEP_BACKUPS=24
 
 # 目标 = 父目录（agent 家目录）存在即同步其 skills/。映射依据见 docs/cases 与提交记录：
@@ -72,8 +72,12 @@ IFS='
 '
 for d in $DISCOVERED; do
   [ -n "$d" ] || continue
-  case " $TARGET_SKILL_DIRS " in
-    *" $d "*) : ;;                                    # 已知端里已有，跳过
+  case "
+$TARGET_SKILL_DIRS
+" in
+    *"
+$d
+"*) : ;;                                           # 已知端里已有，跳过
     *) TARGET_SKILL_DIRS="$TARGET_SKILL_DIRS
 $d" ;;
   esac
@@ -176,12 +180,14 @@ sync_one() {
   if [ -d "$target" ]; then
     label="$(printf '%s' "$skills_dir" | sed "s|^$HOME/||; s|/|_|g")"
     bdir="$BACKUP_ROOT/$(date '+%Y%m%d-%H%M%S')-${label}"
-    # 引擎副本不备份：它由仓库可再生，且每份约 2M；24 份 × 8 端会白占数百 MB。
-    # 备份的目的是保住用户对技能文本的本地改动，不是保引擎。
-    if ! { mkdir -p "$bdir" && cp -R "$target" "$bdir/$NAME" 2>/dev/null \
-           && rm -rf "$bdir/$NAME/engine"; } 2>/dev/null; then
+    if ! { mkdir -p "$BACKUP_ROOT" && mkdir "$bdir" && cp -R "$target" "$bdir/$NAME" \
+           && diff -rq "$target" "$bdir/$NAME" >/dev/null; }; then
       fail "留档失败，未覆盖 ${target}；请人工检查 $BACKUP_ROOT"
     fi
+    if [ -z "${PITFALL_SYNC_BACKUP_ROOT:-}" ]; then
+      rm -rf "$bdir/$NAME/engine" || fail "不能整理备份，未覆盖 ${target}"
+    fi
+    printf 'BACKUP-OK     %s\n' "$bdir/$NAME"
   fi
   mkdir -p "$skills_dir" || fail "无法创建 $skills_dir"
   # 原地更新（rsync -c 按校验和跳过未变文件）：目标目录 inode 不换、未变文件不触碰——
@@ -213,7 +219,7 @@ IFS="$OLD_IFS"
 # 备份轮转：按份数留档。KEEP 必须大于目标数（一轮全量刷新就产生 8 份，
 # 留太少会把本轮刚生成的备份在同一轮里删掉——2026-10-25 首跑实测踩过）
 # 备份轮转：只留最近 KEEP_BACKUPS 份
-if [ "$CHECK_ONLY" != "--check" ] && [ -d "$BACKUP_ROOT" ]; then
+if [ "$CHECK_ONLY" != "--check" ] && [ -z "${PITFALL_SYNC_BACKUP_ROOT:-}" ] && [ -d "$BACKUP_ROOT" ]; then
   ls -1t "$BACKUP_ROOT" 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | while IFS= read -r old; do
     rm -rf "$BACKUP_ROOT/$old"
   done

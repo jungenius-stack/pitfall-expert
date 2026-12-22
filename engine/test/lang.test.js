@@ -34,12 +34,12 @@ function normalize(s) {
     .replace(/(运行票据：`)[0-9a-f]{12}/g, '$1<TICKET>')
     .replace(/(运行票据：`<TICKET>`（)[^｜]*/g, '$1<TIME>')
     .replace(/--feedback-(ok|no) [0-9a-f]{12}/g, '--feedback-$1 <TICKET>')
-    .replace(/--outcome [0-9a-f]{12}\b/g, '--outcome <TICKET>');
+    .replace(/(--outcome|--verify-outcome) [0-9a-f]{12}\b/g, '$1 <TICKET>');
 }
 
 test('lang 缺省（zh）：不出现英文对照段，与历史输出一致', () => {
   const out = report();
-  assert.ok(out.includes('踩坑报告'), '应含中文标题');
+  assert.ok(out.includes('我还没检查你的环境'), '应含中文标题');
   assert.ok(!out.includes('Read this in English'), 'zh 模式不得出现英文对照段');
 });
 
@@ -50,25 +50,17 @@ test('lang=zh：显式指定等同缺省', () => {
 test('lang=en：前置英文对照段，说明三区与字段含义', () => {
   const out = report('en');
   assert.ok(out.includes('Read this in English'), 'en 模式应含英文对照段');
-  for (const anchor of ['verified', 'unverified', 'blind spot', 'verifier list']) {
-    assert.ok(out.includes(anchor), `英文对照段应解释 ${anchor}`);
-  }
-  // 必须如实声明卡库仍为中文，不得谎称已英化
-  assert.ok(out.includes('stay in Chinese'), 'en 模式须声明卡正文仍为中文');
-  assert.ok(out.includes('empty: this engine does not execute verifiers'), 'en 模式须说明已查证区为空');
-  assert.ok(out.includes('including cards labeled backed_by_context'), '卡库标签不等于本任务已核验');
+  assert.match(out, /It runs no checks/);
+  assert.match(out, /stay in Chinese/);
 });
 
 test('lang=en：不改变正文结论（卡 ID 与三区仍在）', () => {
   const zh = report();
   const en = report('en');
-  assert.ok(en.includes('踩坑报告'), 'en 模式仍保留中文标题');
-  assert.ok(en.includes('已查证'), 'en 模式仍输出三区结论');
-  // 去掉英文附加段与标题后缀后，两者应逐字节一致（内容零变化）。
-  // 注意：英文段前后各有一个空行，需一并折叠，否则会留下连续空行导致假失败。
+  assert.match(en, /我还没检查你的环境/);
   const stripEn = (s) => normalize(s)
     .split('\n')
-    .filter((l) => !l.startsWith('> **Read this in English**'))
+    .filter((l) => !l.startsWith('Read this in English:'))
     .join('\n')
     .replace(' / Pitfall Report', '')
     .replace(/\n{3,}/g, '\n\n')
@@ -80,7 +72,7 @@ test('CLI --help：给用法，不把 --help 当任务扫描', () => {
   const { execFileSync } = require('child_process');
   const cli = path.join(__dirname, '../src/cli.js');
   const out = execFileSync('node', [cli, '--help'], { encoding: 'utf8' });
-  assert.ok(out.includes('USAGE'), '应输出用法说明');
+  assert.ok(out.includes('用法：'), '应输出用法说明');
   assert.ok(out.includes('--lang'), '应列出 --lang 选项');
-  assert.ok(!out.includes('踩坑报告'), '--help 不得触发扫描');
+  assert.ok(!out.includes('扫描范围：'), '--help 不得触发扫描');
 });

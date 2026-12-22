@@ -45,15 +45,17 @@ function parseArgs(argv) {
       if (notes.length) out.outcomeEvidence = notes.join(' ');
     }
     // 2026-12-20 指纹绑定证据：saved / false-verified 必须绑命令+输出+退出码
-    else if (a === '--cmd' || a === '--expect' || a === '--output' || a === '--exit') {
-      if (argv[i + 1] === undefined) {
-        process.stderr.write(`错误：${a} 后面要跟一个值。\n`);
+    else if (/^--(?:cmd|expect|output|exit)(?:=|$)/.test(a)) {
+      const separator = a.indexOf('=');
+      const flag = separator < 0 ? a : a.slice(0, separator);
+      if (separator < 0 && (argv[i + 1] === undefined || argv[i + 1].startsWith('--'))) {
+        process.stderr.write(`错误：${flag} 后面要跟一个值。以 -- 开头的值请用 ${flag}=<值>。\n`);
         process.exit(2);
       }
-      const v = argv[++i];
-      if (a === '--cmd') out.outcomeCmd = v;
-      else if (a === '--expect') out.outcomeExpect = v;
-      else if (a === '--output') out.outcomeOutput = v;
+      const v = separator < 0 ? argv[++i] : a.slice(separator + 1);
+      if (flag === '--cmd') out.outcomeCmd = v;
+      else if (flag === '--expect') out.outcomeExpect = v;
+      else if (flag === '--output') out.outcomeOutput = v;
       else out.outcomeExit = v;
     }
     else if (a === '--verify-outcome') {
@@ -89,55 +91,38 @@ function parseArgs(argv) {
 // --help / -h：国际用户第一反应，必须给用法而不是把 --help 当成任务去扫描
 if (process.argv.slice(2).some((a) => a === '--help' || a === '-h')) {
   process.stdout.write([
-    'pitfall-expert — task-time risk scan before your agent starts',
-    '',
-    'USAGE',
-    '  pitfall-expert "<task description>" [options]',
-    '',
-    'OPTIONS',
-    '  --tier quick|deep            Scan depth (default: quick — no --tier runs quick)',
-    '  --tier standard              Legacy compatibility entry (old standard output; kept, not the default)',
-    '  --domain auto|code|math|science|research-decision|agent-security (legacy: strategy→research-decision, creative→science)',
-    '                               Force a domain (default: auto-detect)',
-    '  --lang zh|en                 Report language hint (default: zh). "en" prepends an',
-    '                               English field glossary; card bodies remain Chinese.',
-    '  --cards-dir <path>           Card library directory (default: bundled cards/)',
-    '  --feedback [--with-task]     Print a de-identified report skeleton to paste into a',
-    '                               GitHub issue. Nothing is sent automatically.',
-    '  --stats [--full]             Main view: outcome ledger (outcomes.jsonl) — saved /',
-    '                               false-verified / false-alarm counts with sample size and',
-    '                               date window. --full also prints the hit-ledger debug tables',
-    '                               (hits.jsonl, feedback, analogy). Local only; nothing uploaded.',
-    '  --analogy <ticket> <ID...>   Record cards found by analogy (structural reverse-lookup,',
-    '                               not by literal match). Writes ~/.pitfall-expert/analogy.jsonl.',
-    '                               One line per scan; same ticket overwrites (idempotent).',
-    '  --outcome <ticket> <verdict> [note]',
-    '                               Record the later outcome of a scan claim (claim id: SCAN).',
-    '                               verdict: saved | false-alarm | false-verified | missed',
-    '                               (stored normalized as false_alarm / false_verified).',
-    '                               saved / false-verified must bind evidence:',
-    '                               --cmd <command> --expect <expected output> --output <actual output> --exit <code>',
-    '                               Writes ~/.pitfall-expert/outcomes.jsonl; same ticket+claim',
-    '                               overwrites with the latest result. Note is caller-supplied',
-    '                               evidence only, never a claim that checks were run.',
-    '                               Do not put credentials in --output (local plain text).',
-    '  --verify-outcome <ticket>    Re-run the bound command and compare its fingerprint (stale = evidence expired)',
-    '  -h, --help                   Show this help',
-    '',
-    'EXAMPLES',
-    '  pitfall-expert "refactor the payment module"              # default: quick',
-    '  pitfall-expert "refactor the payment module" --tier deep',
-    '  pitfall-expert "重构支付模块" --tier standard --lang=en    # legacy compatibility entry',
-    '',
-    'EXIT CODES  0 = report produced · 1 = scan failed (disclosed, not "no pitfalls")',
-    '            2 = task missing or too short (grill-me handback)',
-    ''
+    "用法：pitfall-expert \"准备做的事\" [选项]",
+    "",
+    "  --tier quick|deep            默认快扫。识别到不可逆动作时直接给深审检查。",
+    "  --tier standard              兼容旧调用。",
+    "  --domain auto|code|math|science|research-decision|agent-security",
+    "                               指定领域，默认自动识别。旧 strategy、creative 仍可用。",
+    "  --lang zh|en                 默认中文。en 会加英文说明，卡片仍是中文。",
+    "  --cards-dir <路径>            改用指定的卡库。",
+    "  --full                       展开候选、出处和匹配细节。",
+    "  --feedback [--with-task]     生成反馈草稿。默认不含任务原文，分享前请检查内容。",
+    "  --feedback-ok <票据>         记录报告有用。--feedback-no <票据> 记录没用。",
+    "  --reason <说明>              补充反馈原因。",
+    "  --stats [--full]             查看本机结果统计。加 --full 看匹配和反馈明细。",
+    "  --analogy <票据> <卡号...>    补记按同类事故找到的卡。同一票据保留最新记录。",
+    "  --outcome <票据> <结果> [注记]  在本机记录用户填报的结果。",
+    "                               saved 避免了问题，false-alarm 误报，",
+    "                               false-verified 把没查的写成已查，missed 漏报。",
+    "                               saved 和 false-verified 需要扫描票据及以下字段：",
+    "                               --cmd <命令> --expect <预期输出> --output <原样输出> --exit <退出码>",
+    "                               输出可以留空，不要填凭据。同一票据保留最新结果。",
+    "  --verify-outcome <票据>      核对保存的字段和指纹。不运行记录里的命令。",
+    "  -h, --help                   查看用法。",
+    "",
+    "示例：pitfall-expert \"比较两个笔记工具，选一个写周报\"",
+    "退出码：0 已输出结果，1 操作失败，2 缺少参数或任务描述太短。",
+    "",
   ].join('\n'));
   process.exit(0);
 }
 
 // 结果账（outcomes.jsonl）：第0期 P0-A 只记整体 claim（claim id=SCAN），不伪造卡级数据。
-// 主视图固定显示三行核心统计：真救场 / 假已查证 / 误报，并带样本量与时间窗。
+// 主视图汇总用户填报的救场、假已查证和误报，并带样本量与时间窗。
 function outcomeStatsLines() {
   const fs = require('fs');
   const os = require('os');
@@ -152,7 +137,7 @@ function outcomeStatsLines() {
     try { rows.push(JSON.parse(line)); } catch { bad++; }
   }
   const out = [];
-  out.push('# 结果账（扫描结果后来怎样了）');
+  out.push('# 结果账（用户填报）');
   if (rows.length === 0) {
     out.push('（还没有结果记录。可用 `--outcome <票据> <saved|false-alarm|false-verified|missed> [注记]` 回填。）');
     if (bad) out.push(`⚠️ 结果账坏行 ${bad} 条已跳过`);
@@ -171,19 +156,19 @@ function outcomeStatsLines() {
     if (d) { if (!first || d < first) first = d; if (!last || d > last) last = d; }
   }
   out.push(`样本量：${rows.length} 条 · 时间窗：${first || '未知'} ~ ${last || '未知'}`);
-  out.push(`真救场次数：${counts.saved}`);
+  out.push(`用户报告的救场次数：${counts.saved}`);
   out.push(`假已查证次数：${counts.false_verified}`);
   out.push(`误报次数：${counts.false_alarm}`);
   if (counts.missed) out.push(`（另有漏报/错过次数：${counts.missed}）`);
   // 绑定证据统计（2026-12-20 升级）：多少条绑了指纹、多少条只是人填注记
   let bound = 0, unbound = 0;
   for (const r of rows) {
-    const cs = Array.isArray(r.claims) ? r.claims : [];
+    const cs = Array.isArray(r.claims) ? r.claims : [r];
     for (const c of cs) {
       if (c && typeof c.fingerprint === 'string') bound++; else unbound++;
     }
   }
-  out.push(`证据绑定：${bound} 条带命令指纹 · ${unbound} 条仅人填注记`);
+  out.push(`填报记录：${bound} 条带证据字段指纹 · ${unbound} 条无指纹。指纹只用于核对已保存的记录。`);
   if (rows.length < 10) {
     out.push(`⚠️ 样本 ${rows.length} 条，**不足以下结论**——至少 10 条才能看出趋势，30 条以上才有参考价值。`);
   }
@@ -310,7 +295,7 @@ function buildStats(cardsDir, opts = {}) {
   out.push('## 输出处理率（这份报告到底有没有帮上忙）');
   if (matched.length === 0) {
     out.push(`还没有任何反馈记录。报告末尾会提示怎么回填（\`--feedback-ok <票据>\` / \`--feedback-no <票据>\`）。`);
-    out.push('口径：只统计用户主动回填过的扫描；不回填不等于没用，也不等于没用。');
+    out.push('这里统计主动留下的反馈。目前还不知道这些报告帮上了多少忙。');
   } else {
     const yes = matched.filter(r => r.useful === true).length;
     const no = matched.length - yes;
@@ -358,15 +343,10 @@ const args = parseArgs(process.argv.slice(2));
 if (args.verifyOutcomeTicket) {
   const r = require('./scanner').verifyOutcome(args.verifyOutcomeTicket);
   if (r.status === 'valid') {
-    process.stdout.write(`指纹核对通过：票据 ${args.verifyOutcomeTicket} 的命令重跑后指纹一致（证据仍有效）。\n`);
+    process.stdout.write(`核对已保存的记录：票据 ${args.verifyOutcomeTicket} 的四项证据与指纹一致。这次没有重跑原命令。\n`);
     process.exit(0);
   }
-  if (r.status === 'stale') {
-    process.stdout.write(`指纹对不上（证据已过期/stale）：票据 ${args.verifyOutcomeTicket} 的命令重跑结果与记录不一致，需重跑并重新记结果。\n`);
-    for (const x of (r.results || [])) process.stdout.write(`  - claim ${x.claim}: expected=${x.expected} actual=${x.actual}\n`);
-    process.exit(1);
-  }
-  process.stderr.write(`无法核对：${r.error}\n`);
+  process.stderr.write(`核对已保存的记录：${r.error}。这次没有重跑原命令。请先核对票据和原始检查记录。\n`);
   process.exit(1);
 }
 
@@ -414,12 +394,13 @@ if (args.stats) {
 }
 
 if (!args.task || args.task.length < 4) {
-  process.stderr.write('错误：任务描述为空或过短——需求是糊的，按方法论 SOP 第 1 步退回：请补充任务内容、验收标准与边界条件。\n');
+  process.stderr.write('还没开始扫描。请用一句话写清准备做什么，例如「比较两个笔记工具，选一个写周报」。\n');
   process.exit(2);
 }
 
 try {
-  const result = scan(args.task, { tier: args.tier, domain: args.domain, cardsDir: args.cardsDir, source: 'cli' });  if (args.feedback) {
+  const result = scan(args.task, { tier: args.tier, domain: args.domain, cardsDir: args.cardsDir, source: 'cli' });
+  if (args.feedback) {
     process.stdout.write(buildFeedback(result, { withTask: args.withTask }) + '\n');
   } else {
     result.lang = args.lang === 'en' ? 'en' : 'zh';
@@ -427,6 +408,6 @@ try {
     process.stdout.write(buildReport(result) + '\n');
   }
 } catch (e) {
-  process.stderr.write(`扫描失败：${e.message}\n按诚实架构披露：本次未产出任何风险报告，故障原因如上。不得将此失败理解为"没有坑"。\n`);
+  process.stderr.write(`扫描失败，这次没有生成报告。原因：${e.message}\n请检查报错里提到的文件或参数，再用原任务重试。\n`);
   process.exit(1);
 }

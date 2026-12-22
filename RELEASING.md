@@ -52,7 +52,7 @@ npx --yes github:jungenius-stack/pitfall-expert "重构支付模块" --tier quic
 - [ ] 引擎测试全绿（`npm test`）
 - [ ] `sh skills/pitfall-expert/scripts/selfcheck.sh` 全过
 - [ ] `sh eval/fresh-clone-smoke.sh` 全过（需网络；把工作树复制到零依赖目录模拟新用户——2026-11-02 发现 README 快速开始从 v0.4.4 起就少 `npm install`，作者机永远装着依赖所以 selfcheck 看不见）
-- [ ] `npm pack --dry-run` 里 `cards/` 7 个 yaml 在清单中
+- [ ] `npm pack --dry-run` 里 `cards/` 5 个 yaml 在清单中
 - [ ] 在干净目录 `npm install <tarball>` 后 CLI 与 MCP 都能跑
 
 ## 为什么 `cards/` 必须在包里
@@ -69,7 +69,7 @@ const DEFAULT_CARDS_DIR = path.resolve(__dirname, '../../cards');
 
 ## 已知打包差异（观察中）
 
-npm 11 的 `stage publish` 打出的 tarball 比本机 npm 10 的 `pack` 少 `engine/README.md`（52 vs 53 文件，0.7.10 实测）——功能零影响（引擎不读它），机理待查；发版验证时只需盯死 `cards/` 7 个 yaml 与 `engine/src/` 在清单中。
+npm 11 的 `stage publish` 打出的 tarball 比本机 npm 10 的 `pack` 少 `engine/README.md`（52 vs 53 文件，0.7.10 实测）——功能零影响（引擎不读它），机理待查；发版验证时只需盯死 `cards/` 5 个 yaml 与 `engine/src/` 在清单中。
 
 ## 发布之后：M8ven 会怎样
 

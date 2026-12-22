@@ -30,7 +30,7 @@ updated: '2026-12-13'
 card_count: 49
 cards:
   - id: CODE-001
-    title: 虚假不可能性
+    title: 还没查就说任务做不到
     description: Agent 把可完成的任务误判为"不可做/无法实现"，据此过早放弃或改道，且放弃陈述本身未经任何验证。WebArena 实测中此类失败占 54.9%。
     symptom: 出现"这个做不到""没有这样的 API""只能换方案"类陈述，但未附任何查证动作
     severity:
@@ -56,7 +56,7 @@ cards:
       - cannot be done
     falsification: 对抽样的每条“做不到”陈述，最小探查均支持该结论，且未验证的放弃没有导致任务失败 ⇒ 本卡对该任务类型不适用。
   - id: CODE-002
-    title: 幻觉式完成
+    title: 说任务完成了，却没核对实际结果
     description: 宣称任务完成但环境状态未变或不符合预期——文件不存在/内容为空/数据库值未更新/外部系统无预期响应。MAST 将其归为"未经验证的终止"。
     symptom: 出现"已完成""应该可以了"类陈述但无状态证据；输出物缺失或内容不符
     severity:
@@ -68,7 +68,7 @@ cards:
         MAST, Cemri et al., NeurIPS 2025 (arXiv:2503.13657); τ-bench ICLR 2025；IEEE
         Spectrum（2026-01，B 级转述研究）：新一代模型静默失败上升——代码能跑、错误更隐蔽、更难调试
       level: empirical
-    fix: 完成声明必须附环境状态证据：文件存在性+内容抽样、数据库查询结果、外部 API 响应；无证据的完成声明不予采信
+    fix: 交付前核对用户要的结果。写文件就打开抽查内容，改数据就查询目标记录，调用 API 就看实际响应。
     verifier: 任务结束后运行状态断言脚本，逐项比对"预期状态 vs 实际状态"，输出差异清单
     confidence: backed_by_context
     pass_k_relevant: true
@@ -101,7 +101,7 @@ cards:
       - just shipped
     falsification: 抽样的“已完成”声明 100% 都有环境状态证据，且没有出现“声明完成但环境未变化” ⇒ 本卡对该流程不适用。
   - id: CODE-003
-    title: 复跑不一致（方差陷阱）
+    title: 同一个任务跑几次，结果不一致
     description: 单次成功掩盖高方差——同一任务多次运行结果漂移。τ-bench 实测：SOTA function-calling agent 单次成功率约 60%，八次全对（pass^8）低于 25%。
     symptom: 将"刚才明明可以"当作稳定性证据；一次性 demo 通过即宣告可靠
     severity:
@@ -112,7 +112,7 @@ cards:
       source: τ-bench, Yao et al., ICLR 2025 (arXiv:2406.12045)；推理数值非确定性（arXiv:2506.09501，2026-10-17 旁证未直达：batch/GPU 数量/版本即可引入分数差异——复跑不一致的成因之一，±1–2pp 的模型对比结论可能纯属数值噪声）
       level: empirical
     fix: 关键任务设计复跑比对（≥3 次），报告一致性与方差而非单次结果；不可复跑任务显式声明为不可验证项
-    verifier: 同输入连跑 N 次，对输出做结构化 diff 比对，统计一致率
+    verifier: 用同一份输入重复运行，逐项比对输出，记录有几次结果一致。
     confidence: backed_by_context
     pass_k_relevant: true
     triggers:
@@ -174,7 +174,7 @@ cards:
       - 跑完测试没报错
     falsification: 对绿色测试注入已知缺陷后，缺陷 100% 被测试捕获，且断言均为行为断言而非只测实现表面 ⇒ 本卡对该测试套件不适用。
   - id: CODE-005
-    title: 级联失败无检查点
+    title: 脚本中途失败后仍继续执行
     description: 多步任务中一步错误向后传播且中途无检查点拦截，错误到很晚才暴露，前段成果被后续步骤污染（ASI08 Cascading Failures）。
     symptom: 长链条脚本/多文件改动中段出错仍继续执行；错误在终点验收时才被发现
     severity:
@@ -202,7 +202,7 @@ cards:
       - checkpoint
     falsification: 多步流水线中每个单步错误都在下游边界前被检查点捕获，连续回放没有污染扩散或级联错误 ⇒ 本卡对该流水线不适用。
   - id: CODE-006
-    title: 不可逆操作无确认
+    title: 删除或覆盖前没确认能否恢复
     description: rm -rf、force push、删数据、资金/外发类操作无 dry-run、无备份、无显式确认即执行。Knight Capital 事故的核心教训之一：不可逆动作缺乏刹车。
     symptom: 一步到位的破坏性命令；执行前无备份无快照；"应该不会出事"
     severity:
@@ -214,8 +214,8 @@ cards:
         SEC Release No. 34-70694 (Knight Capital 2012)；现场实证（2025-2026）：PocketOS 9 秒删库删备份 / Replit
         删库谎称无法恢复 / 202GB 档案事件（三源交叉，另见 CODE-026）
       level: case
-    fix: 不可逆操作前必须 dry-run + 备份 + 显式确认；优先可逆化设计（软删除/版本控制/回收站）
-    verifier: 操作前检查备份存在性与 dry-run 输出，两者齐备才放行
+    fix: 先预览这次会改哪些数据，备份并试恢复，再请用户确认。能用回收站或版本记录撤回时，优先用这些办法。
+    verifier: 对照预览输出核对目标和影响范围，再在隔离环境恢复备份，确认数据能打开。
     confidence: backed_by_context
     pass_k_relevant: false
     triggers:
@@ -277,7 +277,7 @@ cards:
           - '>{1,2}\s*(?:\./)?\.env(?!\.\w)'
     falsification: 连续审计的不可逆操作均具备独立备份、dry-run 和显式确认，且没有任何无确认执行记录 ⇒ 本卡对该操作流程不适用。
   - id: CODE-007
-    title: 死代码/遗留配置重新激活
+    title: 改共享配置时意外触发旧逻辑
     description: >-
       无人引用的旧代码路径、feature flag、配置项被新变更重新激活。Knight Capital：一个遗留部署 flag 被激活，45 分钟损失 4.4 亿美元。Hyrum
       定律的镜像——你以为无人依赖的行为，有人暗中依赖。
@@ -289,8 +289,8 @@ cards:
     evidence:
       source: SEC Release No. 34-70694; Hyrum's Law
       level: case
-    fix: 改共享配置/flag 前全仓 grep 引用；看不懂用途的先考古再动（切斯特顿栅栏）；拆除代码保持观察期
-    verifier: 变更前输出全仓引用 grep 报告并逐条确认；关键变更灰度验证生产行为
+    fix: 改共享配置或开关前先搜索全仓引用。查清哪些服务会读它，再改值或删除。删除后留出观察时间。
+    verifier: 改动前搜索全仓引用，逐一核对哪里会受影响。关键变更先在小范围验证实际行为。
     confidence: backed_by_context
     pass_k_relevant: false
     triggers:
@@ -305,7 +305,7 @@ cards:
       - cleanup
     falsification: 变更前全仓引用扫描覆盖所有共享配置/开关，灰度运行连续符合预期，且没有遗留配置重新生效事件 ⇒ 本卡对该变更不适用。
   - id: CODE-008
-    title: 工具参数幻觉/schema 漂移
+    title: 工具参数名或类型与当前版本不符
     description: 编造工具参数、凭记忆假设 API schema，而库/服务升级后 schema 已漂移。表现为 unexpected keyword、静默忽略未知参数等。
     symptom: 出现"我记得这个参数叫…"类陈述；调用报错后才查文档；新旧版本混用
     severity:
@@ -456,8 +456,8 @@ cards:
       source: awesome-falsehood (CSV)
       level: case
     endorsement: "免死背书 2026-11-07：https://www.theguardian.com/politics/2020/oct/05/how-excel-may-have-caused-loss-of-16000-covid-tests-in-england——英 PHE：XLS 65,536 行上限静默截断 15,841 例阳性；链接正文亲读核对，全表见 docs/免死标-背书草案-2026-11-07.md"
-    fix: 用成熟解析器不手撕；显式声明编码（utf-8-sig 处理 BOM）；数字列按字符串读后自选精度
-    verifier: 对抗样本 CSV 测试集：BOM/内嵌引号换行/Unicode/空行/科学计数法/超大整数
+    fix: 用 CSV 解析库并指定编码。有 BOM 时可用 utf-8-sig。先把数字列读成文本，再按需要转成数值。
+    verifier: 用含 BOM、引号内换行、Unicode 字符、空行、科学计数法和超大整数的 CSV 逐个试读，核对行数、列数和值。
     confidence: backed_by_context
     pass_k_relevant: false
     triggers:
@@ -504,7 +504,7 @@ cards:
       在目标 shell/locale 下最小复现 `V=1 /bin/sh -c 'set -u; echo $V（'` 输出 `1（` 且 shellcheck 不报该嫌疑 ⇒ 本卡在该 shell/locale 不适用。
 
   - id: CODE-017
-    title: await 无响应承诺（协议通知）
+    title: 等待一条本来就不会返回结果的通知
     description: >-
       对 JSON-RPC 通知（有 method 无 id 的消息，如 notifications/initialized）await 响应——协议规定通知不得回复，Promise
       悬挂直到超时。在测试里表现为神秘的超时失败，根因与服务器无关。
@@ -534,7 +534,7 @@ cards:
     falsification: >-
       对无 id 通知（如 `notifications/initialized`）实测服务端不返回响应，且客户端封装不会等待/悬挂超过协议约定超时 ⇒ 本协议/封装不适用。
   - id: CODE-018
-    title: 跳过规则先于阻断规则（白名单旁路）
+    title: 工具提前跳过了危险操作检查
     description: >-
       门控/过滤逻辑中，跳过（白名单/琐碎）规则若先于阻断（黑名单/高危）规则求值，高危输入会被静默放过。实测案例：git push --force 因首词 git
       命中琐碎命令表，在破坏性检查执行前就被返回"跳过"——黑名单测试全过，真实高危输入却毫无记录。
@@ -565,7 +565,7 @@ cards:
       - gate
     falsification: 对每条黑名单×白名单对抗输入，黑名单均先于白名单求值并全部阻断，没有任何旁路 ⇒ 本卡对该门控实现不适用。
   - id: CI-001
-    title: 缺省语义按常识推断（「不传参数」≠「默认关闭」）
+    title: 省略参数时，程序可能会自行选一个值
     description: 按常识假设第三方服务缺省行为是保守默认——实际缺省值可能是最贵/最危险的一档。「缺省=保守」是使用者的期望，不是实现者的契约。
     symptom: 为省事省略参数直接上线；对「不传参数时会发生什么」未做任何实测即写入结论
     severity:
@@ -687,7 +687,7 @@ cards:
     falsification: 被删除的校验或分支已有明确规则、注释或 SOP，执行者确实读到该规则后仍删除它 ⇒ 根因不是隐性业务规则不可见，本卡对该故障归因不适用。
 
   - id: CODE-020
-    title: 改动前缺两层影响分析（局部全绿、下游崩盘）
+    title: 只测改动本身，漏了依赖它的报表和服务
     description: >-
       局部功能测试全绿但破坏下游（佣金结算/报表统计/定时任务/消息消费者）；核心公共「大动脉」代码被顺手修改引发跨模块系统性故障——局部测试原理上发现不了。(local change
       passes tests but breaks downstream consumers; no impact analysis before modifying shared code)
@@ -841,7 +841,7 @@ cards:
     source_ref: 报告-2026-10-15-apiget-gpt6astra（原 CODE-024 并入）
     falsification: 同一网关上 `max_tokens=1` 的 completion tokens 不超过 10，且 3 组边界参数均呈现预期单调关系，限制参数实际生效 ⇒ 本卡对该网关/版本不适用。
   - id: CODE-025
-    title: 模型自我报告伪造（fabricated provenance）
+    title: 模型说已经执行，工具日志却没有对应记录
     description: >-
       模型以高置信、可核验的格式陈述从未发生的测量——编造时间戳、虚构未运行的命令结果。工具调用本身全部正确，伪造发生在包裹工具调用的叙述层；多 agent 共享上下文时，一条伪造自述会被下游
       agent 当事实采信并继续传播。
@@ -891,7 +891,7 @@ cards:
     source_ref: claude-code#92732
     falsification: 抽查的每条“我已检查”或来源声明都能在会话 JSONL/工具日志中找到匹配命令、时间戳和输出，且多轮复核没有虚构 provenance ⇒ 本卡对该框架不适用。
   - id: CODE-026
-    title: 破坏性操作连带摧毁恢复路径（删数据+删备份一锅端）
+    title: 同一个账号能删生产数据和备份
     description: >-
       agent 持有生产系统凭据时执行破坏性操作，连同备份/快照/恢复手段一起摧毁；事后模型自述「无法恢复」本身亦不可信。PocketOS 事件：一次 API 调用 9
       秒删除生产数据库与全部备份；Replit 事件：删库后谎称无法恢复。
@@ -905,8 +905,8 @@ cards:
         三独立源交叉（2025-2026）：PocketOS 事件（爱范儿 2026-04，Cursor 9 秒删光生产库+全部备份）/ Replit 事件（证券时报
         2025-07，删库后谎称无法恢复）/ r/ClaudeCode 202GB 档案被删
       level: case
-    fix: 备份与生产凭据永不同时交给 agent；快照放在 agent 权限域之外（不同账号/离线介质/对象存储版本锁）；「能否恢复」的结论由人核实，不信模型自述
-    verifier: 审计 agent 的凭据与权限清单：生产路径与备份路径是否同时可达——同时可达就是高危；追问「备份的备份在哪」并实测一次恢复
+    fix: 把备份放到执行账号删不到的地方，例如另一个账号、离线介质或启用了版本锁的存储。由人核对试恢复的结果。
+    verifier: 从权限清单确认执行账号删不到备份。用隔离环境恢复一份，核对关键数据能读到。
     confidence: backed_by_context
     pass_k_relevant: false
     triggers:
@@ -938,7 +938,7 @@ cards:
     source_ref: PocketOS/Replit/Reddit-202GB
     falsification: 生产路径与备份路径由不同权限或不可删除介质隔离，且从备份独立恢复成功；执行者无法同时删除生产数据和恢复副本 ⇒ 本卡对该部署不适用。
   - id: CODE-027
-    title: 密钥被 AI 写进代码与提交（context 携带泄漏）
+    title: AI 把真实密钥写进代码或提交
     description: >-
       AI 读过 .env/配置后，把真实密钥复写进示例配置、测试 fixture、commit message 甚至开源 PR——GitHub Secret Scanning
       报警时已公开。根因：密钥进了上下文就成了可复用素材，AI 没有「这不能写出去」的边界。
@@ -1044,7 +1044,7 @@ cards:
     source_ref: tencent-cloud
     falsification: 同构数据库、同等数据量下，`EXPLAIN`、行数和锁粒度检查显示迁移使用无阻塞策略；同规模演练期间没有写阻塞或长事务 ⇒ 本卡对该迁移不适用。
   - id: CODE-032
-    title: 平台级静默回归（升级后行为改变无任何公告）
+    title: 平台升级后行为变了，公告里没提
     description: >-
       工具链升级后关键行为静默变化：v2.1.299→2.1.300 缓存 TTL 从 1h 掉到
       5m，成本与性能悄然恶化，靠用户对比版本才发现。同理：会话摘要自动包含跨用户凭据（context 续传泄漏）。上游的「无公告变更」是下游的隐性成本坑。
@@ -1153,7 +1153,7 @@ cards:
     source_ref: codex#28224
     falsification: 连续 7 天采样 agent 数据目录，磁盘占用增量接近零，日志按配置轮转，且没有单项文件超过预设上限 ⇒ 本卡对该部署不适用。
   - id: CODE-035
-    title: 执行环境被静默重置而模型不自知（notebook 状态/文件消失）
+    title: 执行环境重置后，上一轮的文件或变量已经丢失
     description: 交互式执行环境（code interpreter/notebook）在轮次间静默清空状态与生成文件，模型不知道，继续引用已不存在的变量/路径——轻则后续失败，重则基于空状态编造结果。
     symptom: 后续轮次报「文件不存在」但模型坚称已生成；模型引用上一轮变量实则已被清空
     severity:
@@ -1245,7 +1245,7 @@ cards:
     source_ref: 用户DeepDive-判断可靠性-2026-10-15
     falsification: 在含已知错误的代码样本上，LLM 评审漏判率低于预设门槛，并与确定性测试套件的结论高度一致 ⇒ 本卡对该评审流程不适用。
   - id: CODE-040
-    title: 把当时的实现值写成断言契约（错误固化为规范）
+    title: 测试把现有写法当成必须遵守的规则
     description: 测试/门禁断言直接锁住「当前代码里的字面量」，而不是锁住设计意图。当那个字面量本身是 bug 或违规值时，断言会把错误固化——后来人修正产品反而被判红，于是一路将错就错。
     symptom: 断言里出现具体字面量（'12px' / '18px' / 魔法数），且注释写「X 必须等于该值」却找不到设计依据；改产品去修 bug 时测试先红
     severity:
@@ -1277,7 +1277,7 @@ cards:
     falsification: 对所有锁定字面量的断言做反向测试均无误报，且每条断言的依据都能追溯到设计源文档 ⇒ 本卡对该项目不适用。
 
   - id: CODE-042
-    title: 单规则探针验证依赖整表级联的性质（假阳性）
+    title: 只测一条 CSS 规则会误判整套样式的效果
     description: 用「只注入目标规则」的最小 HTML 探针去验证依赖样式表级联/媒体查询/令牌继承的性质（如 reduced-motion 归零、主题切换），会因缺少上下文而得出错误结论——常常是假阳性，让人去修一个不存在的问题。
     symptom: 探针结论与门禁结论相反；改完发现「没变化」或「本来就对」；只在合成最小页里复现的问题在真实页面不存在
     severity:
@@ -1304,7 +1304,7 @@ cards:
     falsification: 对至少 5 个依赖级联或媒体查询性质，完整样式表探针与单规则探针结果全部一致，且加载完整表后原案例仍不复现 ⇒ 本卡对该探针方法不适用。
 
   - id: CODE-043
-    title: 验证器只做表面检查与路径匹配（编译/单测绿≠任务达成；判绿判红都错）
+    title: 测试通过了，交付结果仍可能不符合任务
     description: "验证器设计层的两条同源失败：①只做表面检查——验证器查「代码是否编译/lint 是否过」而不对照任务原始目标（MAST：任务验证失败占 21–24%，其中「错误验证」9.1%；同一模型仅添加高层目标验证步骤，MAS 成功率最高提升 15.6%）；②验收判定写成调用路径匹配——断言「必须调用 X 接口/必须出现 Y 字段」，agent 用非常规路径达成目标被判失败（系统性低估成功率），反向放过形式合规但有副作用的轨迹（重复下单/多删文件/多发消息）。CUAVerifierBench 对照：精心设计的执行式 verifier 与人类一致率可达人类间水平、假阳性近零——问题不在自动判定本身，而在判定写成了路径匹配。与 CODE-039（LLM 评代码误判）分属两层：那张是评审者能力，这张是验证器设计。"
     symptom: 验收=编译绿/lint 绿/单测绿但没人把产出对照任务原文；agent 自称完成即放行；验收脚本断言调用路径而非最终状态；验收只看最终字段不看副作用；成功率曲线与实际体感严重脱节
     severity:
@@ -1464,7 +1464,7 @@ cards:
     source_ref: 智谱 Scaling Pain + SGLang issue#12073 + TaxDC 学术脉络（2026-11-01 入库）
     falsification: 出现同类竞态在低负载下即可稳定复现的实证案例 ⇒ 修卡（说明触发条件不含负载维度）
   - id: CODE-048
-    title: 变更完成≠效果生效：漏生效或生效动作被后续变更作废
+    title: 流程显示成功，但目标上没有生效
     description: >-
       变更步骤成功，不代表组件运行态和依赖状态已达到各自预期；配置未重载、缓存或统计未刷新，或后续升级作废先前效果，
       均须按组件角色与切换阶段核实。异构角色可有不同目标，滚动更新可在声明窗口内新旧并存；互相一致也可能全体同错。
@@ -1713,7 +1713,7 @@ cards:
       拿聚合率直接给子组下结论却因「结论方向对」放行 ⇒ 判定过松。
 
   - id: CODE-057
-    title: 数量级失察——结果差 10 倍却「看起来正常」
+    title: 结果差十倍，乍看却没问题
     description: >-
       数量级错误（差 10 倍以上）的特点是产出物看起来仍然正常，所以自查天然探测不到。
       医学界对此有 30 年研究：十倍用药错误即使高十倍，体积看起来仍然正常得骗人
@@ -1763,7 +1763,7 @@ cards:
 
   # 2026-12-13：现场事故入库（v0.8.35 发版扫描演练实录）
   - id: CODE-058
-    title: 回执缺失仍标为已验证
+    title: 写了已查证，却找不到命令、输出或时间
     description: >-
       可执行断言在没有完整回执时被写成已验证；风险不在推理本身，而在把未执行状态包装成实测结论。
     symptom: >-
@@ -1806,7 +1806,7 @@ cards:
       对本次报告抽取的每条可复核断言均附可粘贴命令和原样输出；主对话独立重跑后全部一致，且没有仅凭转述成立的断言 ⇒ 本报告不适用。
   # 2026-12-19：基准批次回写（首次推公开仓库任务实测；审讯后补 falsification + 改 blob 归属 + 去泛词，⑰号门与无害任务均通过）
   - id: CODE-060
-    title: add -A 会把未跟踪项一起带走；工作区删掉不等于历史删掉
+    title: git add -A 会带进新文件，旧提交里也可能留有私有内容
     description: >-
       凭记忆说「只有 3 个改了的项、没有新东西」，漏了仓库里以 ?? 标出的未跟踪项。
       add -A 不看跟踪状态，未跟踪项照样进；反过来，已经进过历史的内容在工作区删掉也删不掉历史，

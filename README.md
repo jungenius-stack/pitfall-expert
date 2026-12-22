@@ -68,7 +68,7 @@ git clone https://github.com/jungenius-stack/pitfall-expert.git && cd pitfall-ex
 
 Your agent said **"done"** — and the migration isn't. It agreed with the doomed plan, called single-run luck "reliable", and you found out when the bill arrived.
 
-**pitfall-expert** scans the task **before work starts**: it matches the task against a five-domain library of 110 pitfall cards in `cards/` — each distilled from real incidents and peer-reviewed research — binds every blocking pit to an **executable verifier** (pre-declared decision table + executed-result write-back), and outputs a **structured honest report**: the blocking checklist comes first, then three blocks — ✅ what this scan actually confirmed / ❓ what you still need to check (each with a 5-minute follow-up action) / 🚫 what this scan could not see. Card bodies are written in Chinese; pass `--lang=en` (or `lang: "en"` over MCP) to prepend an English field glossary that maps every report section and field label.
+**pitfall-expert** scans the task **before work starts** against 110 local cards. A quick scan gives you the next step in one screen; when it spots an irreversible action like publishing or deleting data, it first tells you what to handle and how to check. The automatic scan only reads the task description and the card library. Any claim marked "checked" must come with the command actually run, its raw output, and the time. Card bodies are written in Chinese; pass `--lang=en` (or `lang: "en"` over MCP) to prepend an English field glossary that maps every report section and field label.
 
 The failure modes come with receipts, because they've been measured: agents declare solvable tasks impossible (54.9% of WebArena failures), claim completion while the environment is unchanged (MAST), pass weak test suites (7.8% of "passing" SWE-bench patches are wrong), mistake single-run luck for reliability (pass^8 < 25%), and side with a wrong user over half the time (*Science*, 2026: 51%). Those exact findings are seed cards in this library — card counts live in `cards/`; trust the directory over any number in prose.
 
@@ -77,27 +77,18 @@ Matching runs locally over YAML cards, without engine network calls. Reports sti
 > **Effect ceiling (honest disclosure, added 2026-10-18)**: the evidence for comparable checklist interventions is **split**. WHO surgical checklist cut mortality with RR≈0.53 across 8 hospitals (Haynes, NEJM 2009) — but Ontario's mandatory rollout across 101 hospitals with n≈215,000 operations showed **zero effect** (death OR=0.91, P=0.13; Urbach, NEJM 2014). The mediating variable is **implementation fidelity** (a Norwegian stepped-wedge RCT found the effect only where all three parts were actually done). So this tool's benefit depends on whether you actually execute the blocking todos in the report; under checkbox compliance the effect can collapse to zero. We do not promise "installing this makes you safer" — we promise you can tell checked from guessed.
 
 <details>
-<summary><strong>What your agent hands back</strong> — abbreviated engine output from the unreleased workspace (Chinese-native report)</summary>
+<summary><strong>What your agent hands back</strong> — quick-scan opening sample (Chinese-native report)</summary>
 
 ```text
-# 踩坑报告 · ⚡ 快扫
-- 任务：帮我把 users.csv 按省份汇总人数，注意处理空值和重复行
-- 领域判定：代码（中） · 110 cards loaded and scored, not fact-checked
-
-## ✅ 已查证区（0 项）
-This engine does not execute verifiers or inspect external sources.
-
-## ❓ 未验证区（5 项）
-### [CODE-014] CSV/数据解析 …
-- 本次任务状态：❓ 仅词面召回；未执行验证器，尚不能判断本任务是否存在此坑
-### [CODE-013] 空值与边界输入 …
-… three more candidates omitted, not three confirmed failures
-
-## 🚫 盲区声明
-Sources and additional links were not inspected during this scan.
+**可以先核对线索。** 看看它和你准备做的事是否相符，再决定要不要专门检查。
+我只按你的描述对照了本地卡库。我还没检查你的环境。
+- 待查 · CSV/数据解析。用 CSV 解析库并指定编码。有 BOM 时可用 utf-8-sig。先把数字列读成文本，再按需要转成数值。
+- 待查 · 代码正确 ≠ 数据正确（静默列错位与不可能值）。数据加载后强制追加「输出合理性检查」：dtype/缺失/不可能值逐列与领域常识比对（怀孕>20、年龄<0）；AI 数据分析流程必须含 Does the output make sense? 步骤，human in the loop 保留领域直觉
+按描述找到了 2 条可能相关的线索。命令行加 `--full` 看出处和匹配细节，加 `--tier deep --full` 看完整检查建议。
+- 扫描范围：110 张本地卡（Agent 安全 0/12，代码 6/49，数学 0/17，调研/决策 0/23，科学/ML 0/9）。
 ```
 
-The task asks to aggregate a CSV by province while handling nulls and duplicate rows. The five candidates above are actual recall results, not five proven risks. Original card sources and additional URLs are shown separately as leads; a library evidence label is not validation for this task. Verification and final reporting remain the caller's responsibility.
+The candidates above are actual recall results, not proven risks. Original card sources and additional URLs are shown separately as leads; a library evidence label is not validation for this task. Verification and final reporting remain the caller's responsibility.
 
 </details>
 
@@ -129,7 +120,7 @@ You get a structured report like the mini-sample at the bottom of [`skills/pitfa
 `install.sh` also installs the engine's two runtime dependencies. If you only cloned and skipped it, run `npm install` first.
 
 ```bash
-node engine/src/cli.js "migrate users.csv into SQLite, watch nulls and encodings" --tier standard
+node engine/src/cli.js "migrate users.csv into SQLite, watch nulls and encodings" --tier quick
 ```
 
 ### Make it mandatory (recommended)
@@ -146,7 +137,7 @@ Don't take "done" for an answer — paste the delivery-check prompt from [`docs/
 
 ## How it works
 
-Your agent (or the CLI) scans the task against `cards/<domain>.yaml` — every card matched with evidence, every blocking pit bound to a runnable verifier. The skill persona (L0–L5 pipeline, 13 mechanisms) runs the parts engines can't: the two-question filter, asymmetry judgment, write-back proposals. Then the report passes a five-item DoD machine check (`dod_check.py`). Skill = the instructions, engine = the muscle, hooks = the seatbelt.
+Your agent (or the CLI) scans the task against `cards/<domain>.yaml` — every card matched with evidence, every blocking pit bound to a runnable verifier. The skill runs the five-step workflow (it replaced the old L0–L5 pipeline): deciding the tier, judging whether the action can be undone, and turning engine hits into concrete checks. Then the report passes a DoD machine check (`dod_check.py`). Skill = the instructions, engine = the muscle, hooks = the seatbelt.
 
 ## Card library: two layers (public core + personal-case templates)
 
@@ -218,14 +209,14 @@ Numbers, not adjectives — every claim replay-tested:
 The library upgrades on real cases. If a pit wasn't caught (false negative) or an irrelevant card fired (false positive), rerun the scan with `--feedback`: it emits a de-identified bundle — card IDs, scores, library/engine versions, domain verdict; **no task text by default** (`--with-task` to include, review before posting) — ready to paste into the [false-negative](.github/ISSUE_TEMPLATE/false-negative.md) / [false-positive](.github/ISSUE_TEMPLATE/false-positive.md) issue templates. Every case becomes a regression sample in the noise battery and the eval set.
 
 ```bash
-node engine/src/cli.js "your task" --tier standard --feedback
+node engine/src/cli.js "your task" --tier quick --feedback
 ```
 
 > **Showcase**: if it caught a real pit for you, open an issue labeled `showcase` — real cases become new cards, credited in `source_ref`.
 
 ## Local data and privacy
 
-The engine writes a local hit ledger to `~/.pitfall-expert/hits.jsonl` by default for statistics and ticket checks; nothing is automatically uploaded. **Source-only change, not released or synchronized to installed copies:** the upcoming default stores only `schemaVersion: 2`, `ts`, `ticket`, `source`, `tier`, `domain`, `taskHash` (SHA-256 of the complete task), and `hits` containing only `id`/`score`, without task text or `trig`. The unsalted digest is for matching, not anonymity, tamper protection, or resistance to dictionary guessing. Old records remain unchanged.
+The engine writes a local hit ledger to `~/.pitfall-expert/hits.jsonl` by default for statistics and ticket checks; nothing is automatically uploaded. **Since v0.9.0:** the default stores only `schemaVersion: 2`, `ts`, `ticket`, `source`, `tier`, `domain`, `taskHash` (SHA-256 of the complete task), and `hits` containing only `id`/`score`, without task text or `trig`. The unsalted digest is for matching, not anonymity, tamper protection, or resistance to dictionary guessing. Old records remain unchanged.
 
 `PITFALL_LEDGER_TASK=on` explicitly adds the first 60 UTF-16 code units as `task`; even that prefix may leak secrets and should not be published. `PITFALL_LEDGER=off` disables ledger writes and ticket issuance, not existing records, full-task reports on stdout/to your AI client, or separate logs. Optional hook decision logging is off by default but can retain up to 200 UTF-16 code units of input when enabled. See [PRIVACY.md](PRIVACY.md#english) for file permissions, client handling, and the limits of new/legacy ticket checks; a ticket is not a signature or proof that a verifier ran.
 
@@ -262,7 +253,7 @@ No for the skill (the model reads cards directly). Yes for the engine, CLI and h
 <details>
 <summary><strong>Will the gate slow my agent down?</strong></summary>
 
-The gate runs a quick-tier scan (sub-second keyword matching, local only). Default mode only reports; block mode only stops destructive patterns. Kill switch: `PITFALL_HOOK_DISABLE=1`.
+The gate scans locally. It defaults to quick and generates a deep report when irreversible action hints match. Default mode only reports. Block mode stops matching hard rules. Kill switch: `PITFALL_HOOK_DISABLE=1`.
 
 </details>
 
@@ -282,7 +273,7 @@ Missed pits are expected and forgivable — please [report them](../../issues) s
 
 ## Documentation
 
-- [`skills/pitfall-expert/SKILL.md`](skills/pitfall-expert/SKILL.md) — the pipeline itself (L0–L5, M1–M13 mechanisms, mini sample)
+- [`skills/pitfall-expert/SKILL.md`](skills/pitfall-expert/SKILL.md) — the five-step workflow (mini sample)
 - [`docs/踩坑专家方法论_v0.3.md`](docs/踩坑专家方法论_v0.3.md) — methodology source of truth (9 layers, self-bootstrap replay) · Chinese
 - [`docs/cases/`](docs/cases/) — the replay exam archive (real failure cases + external blind tests)
 - [`docs/01..04`](docs/) — prior-art survey (15 external solutions, gap confirmed), 34-item mechanism survey, design doc, form-factor comparison · Chinese

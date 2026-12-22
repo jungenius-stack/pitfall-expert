@@ -337,11 +337,9 @@ V_ENGINE=$(node -e "
 try{const{loadCards}=require('$VSKILL/engine/src/scanner.js');console.log(loadCards('$VSKILL/cards').cards.length)}
 catch(e){process.exit(1)}" 2>/dev/null) || fail "复验：解包后引擎跑不起来"
 # 实跑一次 CLI：这才是「用户能不能用」的证据
-V_RUN=$(node "$VSKILL/engine/src/cli.js" "把线上数据删掉" 2>/dev/null | head -1)
-case "$V_RUN" in
-  "# 踩坑报告"*) : ;;
-  *) fail "复验：CLI 实跑失败（输出：${V_RUN:-空}）" ;;
-esac
+V_RUN=$(PITFALL_LEDGER=off node "$VSKILL/engine/src/cli.js" "把线上数据删掉" 2>&1) ||
+  fail "复验：CLI 实跑失败（输出：${V_RUN:-空}）"
+printf '%s\n' "$V_RUN" | grep -q '^- 扫描范围：' || fail "复验：CLI 没有输出扫描记录"
 pass "反向复验：解包后引擎可跑、CLI 实跑出报告"
 
 rm -rf "$VSTAGE"

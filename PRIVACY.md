@@ -1,6 +1,6 @@
 # Privacy Policy / 隐私政策
 
-**Last updated: 2026-12-13** · 中文版见下方 [中文](#中文)
+**Last updated: 2026-12-22** · 中文版见下方 [中文](#中文)
 
 ## English
 
@@ -8,7 +8,7 @@
 
 pitfall-expert's engine runs **locally on your machine**, without an account or telemetry uploads. Scans write a local hit ledger by default, which supports local statistics and ticket checks; this is not a promise of zero writes or no local statistics. The project does not receive or sell your task data. Reports returned to your AI client are subject to that client's handling and privacy policy.
 
-**Source-only change, not released:** the new ledger defaults below describe the source change being prepared, not an already published release. Installed copies have not been synchronized and may still save task prefixes and trigger text under the old behavior. Existing records are kept unchanged; the new default does not redact them.
+**Since v0.9.0:** the ledger defaults below describe the current released behavior. Installed copies are synchronized with it. Existing records are kept unchanged; the new default does not redact them.
 
 ### What the software does with data
 
@@ -26,7 +26,7 @@ The engine does not upload tasks, ledgers, or statistics and makes no network re
 - `PITFALL_LEDGER=off` disables ledger writes **and ticket issuance**. It does not delete or rewrite old records, suppress the report's full task, or disable the separate hook/client logs.
 - New ledger directories are created with mode `0700` and new ledger files with `0600` (subject to the process umask). Existing directories/files are **not chmod'ed**; inspect their permissions yourself. This is not a guarantee about optional hook logs or client-created files.
 
-**Outcome ledger (off by default; explicit only):** `pitfall-expert --outcome <ticket> <verdict>` records the later outcome of a scan claim in `~/.pitfall-expert/outcomes.jsonl`. `saved` / `false-verified` require bound evidence: `--cmd <command> --expect <expected> --output <actual output> --exit <code>`; the record stores those four fields plus a 16-hex `fingerprint` (sha256 of cmd+expect+exit+output), and **no task text**. `--verify-outcome <ticket>` re-runs the bound command locally to check the fingerprint. **Do not put credentials in `--output`** — the ledger is local, never uploaded, but it is plain text; redact secrets to "length + type" as the skill requires. `PITFALL_LEDGER=off` suppresses writing.
+**Outcome ledger (explicit writes only).** `pitfall-expert --outcome <ticket> <verdict>` records a user-reported result in `~/.pitfall-expert/outcomes.jsonl`. For `saved` / `false-verified`, supply a scan ticket from the local hit ledger and all four values: `--cmd`, `--expect`, `--output`, `--exit`. Expected and actual output may be explicitly empty. `--verify-outcome <ticket>` checks the four saved fields against their fingerprint without running the command. Agreement only shows that the saved fields match. The plaintext ledger stays local and omits task text. Redact credentials from the evidence. `PITFALL_LEDGER=off` disables writes.
 **Hook shadow ledger (opt-in):** `PITFALL_HOOK_MODE=shadow` writes decisions to `~/.pitfall-expert/hook-shadow.jsonl` (decision, card ids, tool, first 200 chars of the input summary); local only, no upload.
 
 **Analogy-hit record (off by default; explicit only):** after verifying a report, the main conversation may explicitly run `pitfall-expert --analogy <ticket> <card-id...>` to record cards found by structural reverse-lookup (not literal match) in `~/.pitfall-expert/analogy.jsonl`. Each line holds only `schemaVersion`, `ts`, `ticket` and the card-id array — **no task text**. Repeating the same ticket overwrites (idempotent). Nothing is collected automatically; `PITFALL_LEDGER=off` suppresses it too. `--stats` lists a separate "transfer hits" ranking next to literal hits.
@@ -74,7 +74,7 @@ Open an issue at <https://github.com/jungenius-stack/pitfall-expert/issues>, or 
 
 pitfall-expert 引擎**在你自己的机器上本地运行**，没有账号，不上传遥测。扫描默认写本地命中账本，用于本地统计和验票；这不是「零写入」或「无本地统计」的承诺。项目方不接收、不贩卖你的任务数据。返回给 AI 客户端的报告由该客户端处理，适用其隐私政策。
 
-**仅源码变更，尚未发版**：下述新账本默认行为是正在准备的源码变更，不代表已发布版本；已安装端尚未同步，仍可能按旧行为保存任务前缀和触发词。旧记录原样保留，新默认不会替你清理历史原文。
+**v0.9.0 起已发布**：下述账本默认行为是当前已发布版本的默认值；已安装端已同步。旧记录原样保留，新默认不会替你清理历史原文。
 
 ### 它读什么
 
@@ -92,7 +92,7 @@ MCP 服务（`scan_task`）与 CLI 读取本地坑卡库（`cards/*.yaml`）和�
 - `PITFALL_LEDGER=off` 关闭账本写入，**同时不签发票据**；不删除或改写旧记录，不去除报告中的完整任务，也不关闭独立的 hook/客户端日志。
 - 新建账本目录使用 `0700`，新建账本文件使用 `0600`（受进程 umask 约束）；**不对既有目录/文件执行 chmod**，既有权限需自行检查。这不保证可选 hook 日志或客户端创建文件的权限。
 
-**结果账（默认关，显式写入）**：`pitfall-expert --outcome <票据> <判定>` 把一次扫描的后续结果记入 `~/.pitfall-expert/outcomes.jsonl`。`saved` / `false-verified` 必须绑证据：`--cmd <命令> --expect <预期> --output <实际输出> --exit <退出码>`；记录存这四个字段 + 16 位 `fingerprint`（cmd+expect+exit+output 的 sha256），**不存任务原文**。`--verify-outcome <票据>` 在本机重跑绑定的命令核对指纹。**`--output` 里不要放凭据**——账本只在本机、不上传，但它是明文；按技能要求把密钥打码成「长度 + 类型」。`PITFALL_LEDGER=off` 时不写。
+**结果账（显式写入）**。`pitfall-expert --outcome <票据> <判定>` 将用户填报记入 `~/.pitfall-expert/outcomes.jsonl`。填报 `saved` 或 `false-verified` 时，要提供命中账本中的扫描票据，以及 `--cmd`、`--expect`、`--output`、`--exit` 四项证据。预期和实际输出都可显式填空。`--verify-outcome <票据>` 只读结果账，用指纹核对已保存的四项证据字段。指纹一致仅表示字段对得上。账本是本地明文，不存任务原文，填报证据前请去掉凭据。`PITFALL_LEDGER=off` 时不写。
 **hook shadow 账本（选开）**：`PITFALL_HOOK_MODE=shadow` 把决策记入 `~/.pitfall-expert/hook-shadow.jsonl`（决策、卡号、工具、输入摘要前 200 字）；只在本机，不上传。
 
 **类比反查记录（默认关，显式写入）**：主对话核验报告后，可以显式运行 `pitfall-expert --analogy <票据> <卡号…>`，把「靠结构反查找到的旧卡」（不是字面命中）记入 `~/.pitfall-expert/analogy.jsonl`。每行只含 `schemaVersion`、`ts`、`ticket` 和卡号数组，**不存任务原文**；同一票据重复写入会覆盖（幂等）。不自动采集；`PITFALL_LEDGER=off` 时同样不写。`--stats` 会单独列出「迁移命中」排行，与字面命中分开统计。

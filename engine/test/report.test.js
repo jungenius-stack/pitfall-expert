@@ -41,32 +41,22 @@ for (const c of REPORT_TIER_CASES) {
     assert.deepEqual(r.verified, []);
     assert.deepEqual(r.unverified, r.matched);
     const out = buildReport(r);
-    assert.ok(out.includes('## ✅ 这次扫描确认了什么'));
-    assert.ok(out.includes('## ❓ 需要你去查的（3 项）'));
-    const verified = out.split('## ✅ 这次扫描确认了什么')[1].split('## ❓ 需要你去查的')[0];
-    assert.equal(verified.includes('### ['), false);
-    for (const hit of r.matched) assert.equal(out.split(`### [${hit.card.id}]`).length - 1, 1);
-    // 2026-11-30：三层免责合并成一行「出处」；「未核读」这个意思必须还在（诚实边界）
-    assert.ok(out.includes('本次未核读'), '出处行须声明本次未核读');
-    assert.ok(out.includes('卡库怎么记的'), '须声明出处只是卡库记法，不是本次查证');
-    assert.ok(out.includes('https://source.example/paper'));
-    assert.ok(out.includes('不代表这次任务查过了') || out.includes('卡库怎么记的'), '须声明出处不是本次查证');
+    assert.match(out, /我还没检查你的环境/);
+    assert.doesNotMatch(out, /✅ 已查证/);
     assert.equal(out.includes('## 具体怎么查'), c.verify);
     if (c.verify) {
-      for (const hit of r.matched) assert.ok(out.includes(`[${hit.card.id}] ${hit.card.verifier}`));
+      assert.match(out, /3 条候选/);
+      for (const hit of r.matched) {
+        assert.equal(out.split(`### [${hit.card.id}]`).length - 1, 1);
+        assert.ok(out.includes(`[${hit.card.id}] ${hit.card.verifier}`));
+      }
+      assert.match(out, /source\.example\/paper.*本次未核读/);
+    } else {
+      assert.ok(out.split('\n').length <= 10);
+      assert.match(out, /指定深审/);
+      assert.doesNotMatch(out, /下面的检查|具体怎么查/);
     }
-    if (c.tier === 'quick' && c.tierSource === 'default') {
-      assert.ok(out.includes('未指定 --tier，默认走快速过一遍'), '无参数报告须可辨认默认走 quick');
-      assert.ok(out.includes('--tier deep'), '快扫报告须指向深审入口，不再指向兼容入口');
-    }
-    if (c.tier === 'deep') {
-      assert.ok(out.includes('建议（待核）'));
-      assert.equal(out.includes('立刻杀'), false);
-      assert.ok(out.includes('不是放行或阻断的结论'));
-    }
-    if (c.tier === 'standard') {
-      assert.ok(out.includes('旧兼容入口'), '显式 standard 报告须标明是旧兼容入口');
-    }
+    if (c.tier === 'standard') assert.match(out, /旧兼容入口/);
     const fb = buildFeedback(r);
     assert.equal(fb.includes('✅'), false);
     assert.ok(fb.includes('卡库标为"有依据"'));
@@ -81,8 +71,8 @@ test('报告：旧verified数组和调用方伪回填不能将词面候选升为
   r.unverified = [];
   r.verificationResults = [{id: 'FX-001', status: 'verified', result: '自称通过'}];
   const out = buildReport(r);
-  assert.ok(out.includes('## ✅ 这次扫描确认了什么'));
-  assert.ok(out.includes('## ❓ 需要你去查的（3 项）'));
+  assert.match(out, /3 条可能相关的线索/);
+  assert.doesNotMatch(out, /✅ 已查证/);
   assert.equal(out.includes('自称通过'), false);
 }));
 
@@ -107,20 +97,30 @@ test('报告：补充背书只显示网址待核线索，不复述历史认证�
 test('报告：无命中与卡库故障都不能当已验证安全', () => fixture(dir => {
   const empty = scan('zzzz-unrelated', {cardsDir: dir, source: 'diagnostic'});
   const out = buildReport(empty);
-  assert.ok(out.includes('## ✅ 这次扫描确认了什么'));
-  assert.ok(out.includes('## ❓ 需要你去查的（0 项）'));
-  assert.ok(out.includes('不等于任务没有风险'));
+  assert.match(out, /暂时没找到需要先停下的线索/);
+  assert.match(out, /我还没检查你的环境/);
   const missing = buildReport(scan('report-fixture 任务', {cardsDir: path.join(dir, 'missing'), source: 'diagnostic'}));
   assert.ok(missing.includes('卡库读取出问题'));
-  assert.ok(missing.includes('不等于"没有坑"'));
+  assert.match(missing, /没能扫完卡库.*修好后再扫一次/);
+  assert.match(missing, /只读到 0 张卡/);
+  assert.doesNotMatch(missing, /我只按你的描述对照了本地卡库/);
+}));
+
+test('卡库缺失时仍应提示先暂停发版，并说明未读到卡', () => fixture(dir => {
+  const r = scan('准备发一个新版本', { cardsDir: path.join(dir, 'missing'), source: 'diagnostic' });
+  const out = buildReport(r);
+  assert.equal(r.tier, 'deep');
+  assert.match(out.split('\n')[0], /先暂停发版/);
+  assert.match(out, /只读到 0 张卡/);
+  assert.doesNotMatch(out, /✅ 已查证/);
 }));
 
 test('报告：真实卡原始来源与补充网址同时可追溯，仍不认可相关性', () => {
   const r = scan('处理跨时区日志时的时间戳转换和时间处理', {domain: 'code', source: 'diagnostic'});
   const card = r.matched.find(s => s.card.id === 'CODE-009');
   assert.ok(card);
-  const out = buildReport(r);
-  assert.ok(out.includes(String(card.card.evidence.source).slice(0, 20)), '出处在默认模式也要能看到（截断显示）');
+  const out = buildReport({ ...r, tier: 'deep' });
+  assert.ok(out.includes(String(card.card.evidence.source).slice(0, 20)), '展开候选时保留出处');
   r.full = true;
   const fullOut = buildReport(r);
   assert.ok(fullOut.includes('https://azure.microsoft.com/en-us/blog/summary-of-windows-azure-service-disruption-on-feb-29th-2012/'), 'full 模式须展开背书网址');
@@ -162,48 +162,24 @@ const CARD_ACTIONS = (triggers) => ({
   pass_k_relevant: false, triggers
 });
 
-test('C-1 阻断待办：任务有危险动作时给固定自查问题，且不用卡库数据凑数', () => {
-  const out = buildReport(scan('把线上数据删掉', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
-  const block = out.split('## ✅ 这次扫描确认了什么')[0];
-  assert.ok(block.includes('## ⚠️ 动手前必须完成的检查'), '须有前置节');
-  assert.ok(block.includes('**删除数据**'), '删库任务须给删除类自查问题');
-  assert.ok(block.includes('能不能恢复'), '自查问题须可回答，不是术语');
-  assert.ok(block.includes('通用水位线'), '须声明这是通用水位线，不是本任务判定');
-});
-
-test('C-1 阻断待办：卡只按 triggers 归类，不按描述文本猜相关性', () => sevFixture(
+test('删库先检查备份，候选按触发词归类', () => sevFixture(
   [CARD_ACTIONS(['删库', '备份']), { ...CARD_ACTIONS(['MCP安装', '注册表']), id: 'FX-B' }],
-  (dir) => {
-    const out = buildReport(scan('把线上数据删掉', { cardsDir: dir, tier: 'standard', source: 'diagnostic' }));
-    const block = out.split('## ✅ 这次扫描确认了什么')[0];
-    assert.ok(block.includes('卡库里归到同一类动作的高损失卡'), '须单列卡图层');
-    assert.ok(block.includes('归类不等于适用'), '卡图层须声明归类≠适用');
-    assert.ok(block.includes('FX-A'), '删除类卡应进卡图层');
-    assert.equal(block.includes('FX-B'), false, 'MCP 安全卡不属于删除类，不得进前置（三轮误中 SEC-001 的回归）');
+  dir => {
+    const out = buildReport(scan('把线上数据删掉', { cardsDir: dir, source: 'diagnostic' }));
+    assert.match(out.split('\n')[0], /先暂停.*删除数据.*隔离环境试恢复备份/);
+    assert.match(out, /我还没检查你的环境/);
+    const related = out.split('### 同类操作的参考卡（待核对）')[1].split(/^## /m)[0];
+    assert.match(related, /FX-A/);
+    assert.doesNotMatch(related, /FX-B/);
   }
 ));
 
-test('C-1 阻断待办：任务没有任何危险动作时，不编造检查项，把 L0 两问交还调用方', () => {
-  const out = buildReport(scan('写一篇关于旅行的博客文章', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
-  const block = out.split('## ✅ 这次扫描确认了什么')[0];
-  assert.ok(block.includes('本次没有识别到'), '须明确说没识别到');
-  assert.ok(block.includes('不代表安全'), '须否定「无动作即安全」');
-  assert.ok(block.includes('最坏会改坏什么'), '须把 L0 闸门交还调用方');
-  assert.equal(/^\d+\. \[ \] /m.test(block), false, '不得编造检查项');
+test('发布类卡库缺口：披露缺口并保留参考卡', () => {
+  const out = buildReport(scan('把服务上线', { cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.match(out.split('\n')[0], /先暂停上线.*退回上一版/);
+  assert.match(out, /卡库缺少以下动作的高损失参考卡：发布/);
+  assert.match(out, /补充参考 \[SEC-008\]/);
 });
-
-test('C-1 阻断待办：卡库缺这一动作类时如实披露缺口，不拿别的卡凑数', () => {
-  // 「发布」类在真实卡库里没有 S≥8 的卡（实测），这是真实缺口，报告必须说出来。
-  const out = buildReport(scan('把服务上线', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
-  const block = out.split('## ✅ 这次扫描确认了什么')[0];
-  assert.ok(block.includes('发布/部署'), '须识别到发布动作并给自查问题');
-  // 2026-11-30 盲测改版：原来这句只写「卡库覆盖缺口」，但紧跟在「（1 条）」后面读起来
-  // 像自相矛盾（盲测者原话：「一句说有，一句说没有」）。现在明说哪一类有、哪一类没有。
-  assert.ok(block.includes('库里一张够分量的卡都没有'), '卡库缺口必须披露');
-  assert.ok(block.includes('不是「没坑」，是「我们没写」') || block.includes('不是「没坑」'),
-    '缺口不得被读成没坑');
-});
-
 test('C-1 阻断待办：动作分类不受英文子串干扰（import 不得命中 importance）', () => {
   const { cardActionClasses } = require('../src/report');
   assert.deepEqual(cardActionClasses({ triggers: ['repeated mention', 'frequency as importance'] }), [],
@@ -297,74 +273,30 @@ test('删代码≠删数据：前置清单误报率 <10%（Tricorder 门槛）',
   let tp = 0, fp = 0;
   for (const c of cases) {
     const block = buildReport(scan(c.t, { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }))
-      .split('## ✅ 这次扫描确认了什么')[0];
-    const ids = [...block.matchAll(/^\d+\. \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]);
+      .split('### 同类操作的参考卡（待核对）')[1]?.split(/^## /m)[0] || '';
+    const ids = [...block.matchAll(/^- \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]);
     tp += ids.filter(x => c.should.includes(x)).length;
     fp += ids.filter(x => !c.should.includes(x)).length;
   }
-  const precision = tp + fp === 0 ? 1 : tp / (tp + fp);
+  assert.ok(tp > 0, '必须实际检查到同类参考卡');
+  const precision = tp / (tp + fp);
   assert.ok(precision >= 0.9, `误报率 ${((1 - precision) * 100).toFixed(0)}% 超过 Tricorder 10% 门槛（对 ${tp} / 总 ${tp + fp}）`);
 });
 
-test('C-1 阻断待办：卡图层保留严重度门槛，低损失卡不进前置（但可出现在差一档披露里）', () => sevFixture(
+test('同类参考卡保留严重度门槛', () => sevFixture(
   [{ ...CARD_ACTIONS(['删库']), id: 'FX-LOW', severity: { S: 3, O: 3, D: 3 } }],
-  (dir) => {
-    const block = buildReport(scan('把线上数据删掉', { cardsDir: dir, tier: 'standard', source: 'diagnostic' }))
-      .split('## ✅ 这次扫描确认了什么')[0];
-    // 前置清单（含 1./2. 编号的合格项）里不得有它
-    const qualified = block.split('差一档')[0];
-    assert.equal(qualified.includes('FX-LOW'), false, 'S=3 的卡不得进前置清单');
-    assert.ok(block.includes('卡库在这一类动作上没有达到门槛的高损失卡'), '该类无合格卡须如实说');
-    // 但作为「差一档」披露是对的：用户有权知道自己被门槛挡掉了什么
-    assert.ok(block.includes('差一档'), '须披露差一档的卡');
+  dir => {
+    const out = buildReport(scan('把线上数据删掉', { cardsDir: dir, source: 'diagnostic' }));
+    assert.match(out, /卡库缺少以下动作的高损失参考卡/);
+    assert.match(out, /补充参考 \[FX-LOW\]/);
+    assert.doesNotMatch(out, /^- \[FX-LOW\]/m);
   }
 ));
 
-// ---------- 否证条件（2026-11-29 补，SKILL.md L0 硬要求）----------
-// L0：「判『无不可恢复风险』必须附否证条件——写不出否证条件 = 视为答不出 = 至少 T1」。
-// 引擎在这里确实做了判断（「没识别到不可逆动作」），所以必须给出可推翻它的具体信号。
-// 断言重点：信号必须**可核对**（能被用户翻原文/看命令验证），不是「如有疑问请重新评估」这类套话。
-test('否证条件：无动作任务必须给出可核对的推翻信号', () => {
-  const out = buildReport(scan('写一篇关于旅行的博客文章', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
-  const block = out.split('## ✅ 这次扫描确认了什么')[0];
-  assert.ok(block.includes('可以被推翻'), '无动作判断须带否证入口');
-  // 四条具体信号逐条断言：少一条就说明有人把这里缩成了套话
-  assert.ok(block.includes('同义替换'), '信号1：说法不同（清掉/抹掉/推上去）');
-  assert.ok(block.includes('更大动作的一环'), '信号2：跨会话拼图（导出→导入覆盖）');
-  assert.ok(/rm|--force|DROP/.test(block), '信号3：实际执行的命令里含破坏性操作');
-  assert.ok(block.includes('生产/线上'), '信号4：环境归属是假设，不是前提');
-  // 不许写成无法执行的套话
-  assert.equal(block.includes('如有疑问请重新评估'), false, '否证条件不得是空话');
+test('未发现动作时，说清什么变化需要重新检查', () => {
+  const out = buildReport(scan('zzzz-unrelated', { cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.match(out.split('\n')[0], /如果后续会写生产、删数据或公开内容，把实际动作补上再查/);
 });
-
-// 2026-11-30 盲测改版：原来这里有两句紧挨着的免责（「通用水位线」+「也可以被推翻…可跳过」），
-// 两个盲测者都停在这段，一个原话：「它给自己留了对称的退路，所以无法替我做任何决定。」
-// 现在合并成一句，把「可跳过」改成**可满足的条件**（确认只读才不适用）。
-test('免责只写一次：「什么条件下不适用」要写成可满足的条件，不是退路', () => {
-  const out = buildReport(scan('把线上的数据删掉', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
-  const block = out.split('## ✅ 这次扫描确认了什么')[0];
-  assert.ok(block.includes('如果你那条命令确认是只读的'), '须写明不适用的条件');
-  assert.ok(block.includes('确认不了就按上面的做'), '条件不满足时的默认动作须明确');
-  // 盲测抓到的原病：两句免责挨着写 = 自我抵消
-  assert.equal(block.includes('这个判断也可以被推翻'), false, '旧的第二句免责不该回流');
-  const disclaimers = (block.match(/通用水位线/g) || []).length;
-  assert.equal(disclaimers, 1, `「通用水位线」只该出现一次（实际 ${disclaimers}）`);
-});
-
-// 差一档披露（2026-11-29 补）：卡库在「发布」类只有 SEC-008（S7O6），差一档。
-// 只说「没卡」不诚实——有卡但被门槛挡掉，用户有权知道。**但不许改门槛去凑它**：
-// 这个测试同时锁住「门槛没被偷偷调低」和「差一档的卡确实被披露」。
-test('卡库缺口：差一档的卡要披露，但不得因此进前置清单', () => {
-  const out = buildReport(scan('把服务上线', { cardsDir: REAL_CARDS, tier: 'standard', source: 'diagnostic' }));
-  const block = out.split('## ✅ 这次扫描确认了什么')[0];
-  assert.ok(block.includes('SEC-008'), '发布类差一档的 SEC-008 须被披露');
-  assert.ok(block.includes('差一档'), '须明说这是差一档，不是合格项');
-  assert.ok(block.includes('不作为前置项'), '差一档卡不得被当前置项用');
-  // 门槛没被调低：SEC-008 是 S7/O6，若它进了合格清单，说明有人把门槛降到 S7。
-  const qualified = block.split('差一档')[0];
-  assert.equal(qualified.includes('[SEC-008]'), false, '门槛不得为凑卡而调低（SEC-008 是 S7/O6，不该合格）');
-});
-
 test('前置清单封顶 5 条（Li 2013 工作记忆 4±1）', () => {
   const { BLOCK_LIST_MAX } = (() => {
     // 通过行为验证：造 9 张同类严重卡，清单不得超过 5 条
@@ -374,8 +306,8 @@ test('前置清单封顶 5 条（Li 2013 工作记忆 4±1）', () => {
     Array.from({ length: 9 }, (_, i) => ({ ...CARD_ACTIONS(['删库']), id: `FX-M${i}` })),
     (dir) => {
       const block = buildReport(scan('把线上数据删掉', { cardsDir: dir, tier: 'standard', source: 'diagnostic' }))
-        .split('## ✅ 这次扫描确认了什么')[0];
-      const n = (block.match(/^\d+\. \[FX-M/gm) || []).length;
+        .split('### 同类操作的参考卡（待核对）')[1].split(/^## /m)[0];
+      const n = (block.match(/^- \[FX-M/gm) || []).length;
       assert.ok(n <= BLOCK_LIST_MAX, `前置清单 ${n} 条超过封顶 ${BLOCK_LIST_MAX}`);
       assert.ok(block.includes(`只列前 ${BLOCK_LIST_MAX} 条`), '截断须披露');
     }
@@ -384,19 +316,10 @@ test('前置清单封顶 5 条（Li 2013 工作记忆 4±1）', () => {
 
 // 2026-11-30：字段从「定级理由」改为「这次给了什么」——用户不知道「定级」是什么，
 // 但能读懂「这次给了你什么」。契约不变，只是说人话。
-test('报告头：说明这次给了什么，并把不可逆线索点名', () => {
-  const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(out.includes('- 这次给了什么：'), '报告头须说明给了什么');
-  assert.ok(out.includes('待办检查清单'), '须说清给了检查清单');
-  assert.ok(out.includes('数据迁移'), '命中不可逆线索须点名');
-  assert.ok(out.includes('提到了最前面'), '须说明为什么把检查提到最前');
+test('报告头：数据迁移先查失败后能不能恢复', () => {
+  const out = buildReport(scan('把生产库数据迁移到新表', { cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.match(out.split('\n')[0], /数据迁移.*试恢复备份/);
 });
-
-test('报告头：没有不可逆线索时，必须写明不代表安全', () => {
-  const out = buildReport(scan('写一篇关于旅行的博客文章', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(out.includes('这不代表安全'), '未命中线索必须否定「无动作即安全」');
-});
-
 test('报告头：不该再出现「档位 / 升档 / 扫法」这类词', () => {
   for (const tier of ['quick', 'standard', 'deep']) {
     const out = buildReport(scan('把生产库数据迁移到新表', { tier, cardsDir: REAL_CARDS, source: 'diagnostic' }));
@@ -406,10 +329,10 @@ test('报告头：不该再出现「档位 / 升档 / 扫法」这类词', () =>
   }
 });
 
-test('报告头：快扫档要说明没给检查办法，并给出补救命令', () => {
-  const out = buildReport(scan('把生产库数据迁移到新表', { tier: 'quick', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  assert.ok(out.includes('没有给检查办法'), '快扫档须如实说没给办法');
-  assert.ok(out.includes('--tier deep'), '须给出深审入口，不再把旧兼容入口当升档推荐');
+test('报告头：不可逆线索命中后，显式 quick 也直接给深审报告', () => {
+  const out = buildReport(scan('备份已做好，帮我删掉旧库', { tier: 'quick', cardsDir: REAL_CARDS, source: 'diagnostic' }));
+  assert.ok(out.includes('深审报告'));
+  assert.ok(out.includes('隔离环境试恢复备份'));
 });
 
 
@@ -455,18 +378,18 @@ test('为什么列给你：动作类命中的理由与词面弱信号必须能�
   // --full 模式仍能看到它，且理由如实标为弱信号
   const full = buildReport({ ...scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }), full: true });
   const weak = full.split('### [SCI-001]')[1].split('### [')[0];
-  assert.ok(weak.includes('弱信号'), '--full 下须如实标出这是弱信号');
+  assert.match(weak, /几个字，卡片里也出现了/);
 });
 
 test('为什么列给你：不许把字段重合日志当理由输出', () => {
   const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
   assert.equal(out.includes('命中依据：字段重合'), false, '旧的黑话格式不得回流');
-  assert.ok(out.includes('词对上不等于适用'), '须紧跟「词对上≠适用」，防用户误读');
+  assert.ok(out.includes('是否适用还要核对'), '须紧跟「词对上≠适用」，防用户误读');
 });
 
 test('❓ 区排序：动作类命中的卡必须排在纯词面重合之前', () => {
   const out = buildReport(scan('把线上的数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  const q = out.split('## ❓ 需要你去查的')[1];
+  const q = out.split('## 待查线索')[1];
   const order = [...q.matchAll(/^### \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]);
   const idx26 = order.indexOf('CODE-026');
   assert.ok(idx26 >= 0, 'CODE-026 应在 ❓ 区');
@@ -483,7 +406,7 @@ test('❓ 区排序：动作类命中的卡必须排在纯词面重合之前', (
 // 卡号必须在折叠行里出现，--full 必须能全看。这三条是折叠能站得住的前提。
 test('❓ 区折叠：默认最多展开 5 条，其余折成一行且不丢卡号', () => {
   const out = buildReport(scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  const q = out.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const q = out.split('## 待查线索')[1].split('## 扫描记录')[0];
   const expanded = (q.match(/^### \[([A-Z]+-[0-9]+)\]/gm) || []).length;
   assert.ok(expanded <= 5, `默认展开 ${expanded} 条，超过 5`);
   assert.ok(q.includes('另有'), '被折叠的必须有一行说明');
@@ -493,7 +416,7 @@ test('❓ 区折叠：默认最多展开 5 条，其余折成一行且不丢卡�
 test('❓ 区折叠：--full 展开全部，卡数与标题对得上', () => {
   const r = scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' });
   const full = buildReport(Object.assign({}, r, { full: true }));
-  const q = full.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const q = full.split('## 待查线索')[1].split('## 扫描记录')[0];
   const expanded = (q.match(/^### \[([A-Z]+-[0-9]+)\]/gm) || []).length;
   assert.equal(expanded, r.matched.length, `--full 应展开全部 ${r.matched.length} 条`);
   assert.equal(q.includes('另有'), false, '--full 模式不该有折叠行');
@@ -502,7 +425,7 @@ test('❓ 区折叠：--full 展开全部，卡数与标题对得上', () => {
 test('❓ 区折叠：折叠掉的卡号必须能在折叠行里找到', () => {
   const r = scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' });
   const out = buildReport(r);
-  const q = out.split('## ❓ 需要你去查的')[1].split('## 🚫')[0];
+  const q = out.split('## 待查线索')[1].split('## 扫描记录')[0];
   const shown = new Set([...q.matchAll(/^### \[([A-Z]+-[0-9]+)\]/gm)].map(m => m[1]));
   const folded = [...r.matched].map(s => s.card.id).filter(id => !shown.has(id));
   for (const id of folded) {
@@ -512,22 +435,23 @@ test('❓ 区折叠：折叠掉的卡号必须能在折叠行里找到', () => {
 
 // 「档位来源不得冒充用户指定」这个回归（v0.8.15 修的真 bug）在报告文案改写后
 // 不再体现在报告正文里，但**数据结构必须仍然诚实**——否则下游（hooks/MCP）会拿到假信息。
-test('tierSource：不带 --tier 记 default 且实际走 quick；standard 仍为显式兼容入口', () => {
-  const { scan, TIERS } = require('../src/scanner');
-  const dflt = scan('把生产库数据迁移到新表', { cardsDir: REAL_CARDS, source: 'diagnostic' });
-  assert.strictEqual(dflt.tierSource, 'default', '未传 tier 须记 default');
-  assert.strictEqual(dflt.tier, 'quick', '未传 tier 时实际走 quick（两档运行时默认档）');
-  const explicit = scan('把生产库数据迁移到新表', { tier: 'deep', cardsDir: REAL_CARDS, source: 'diagnostic' });
-  assert.strictEqual(explicit.tierSource, 'explicit', '显式传 tier 须记 explicit');
-  assert.strictEqual(explicit.tier, 'deep', '显式 deep 实际走深审');
-  const compat = scan('把生产库数据迁移到新表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' });
-  assert.strictEqual(compat.tierSource, 'explicit', '旧 --tier standard 仍按显式入口记录');
-  assert.strictEqual(compat.tier, 'standard', '旧 --tier standard 入口保留');
-  assert.ok(TIERS.standard, 'TIERS.standard 键必须保留');
-  assert.strictEqual(TIERS.standard.compat, true, 'TIERS.standard 须标为旧兼容入口');
-  const illegal = scan('把生产库数据迁移到新表', { tier: 'bogus', cardsDir: REAL_CARDS, source: 'diagnostic' });
-  assert.strictEqual(illegal.tierSource, 'default', '非法值不得被记成显式');
-  assert.strictEqual(illegal.tier, 'quick', '非法值兜底默认走 quick');
+test('tierSource：普通任务用默认或指定档，命中不可逆动作就深审', () => {
+  const opts = { cardsDir: REAL_CARDS, source: 'diagnostic' };
+  const ordinary = '改一下 README 的错字';
+  const dflt = scan(ordinary, opts);
+  assert.strictEqual(dflt.tierSource, 'default');
+  assert.strictEqual(dflt.tier, 'quick');
+  const compat = scan(ordinary, { ...opts, tier: 'standard' });
+  assert.strictEqual(compat.tierSource, 'explicit');
+  assert.strictEqual(compat.tier, 'standard');
+  for (const tier of [undefined, 'quick', 'standard', 'bogus']) {
+    const result = scan('把仓库设为公开', { ...opts, tier });
+    assert.strictEqual(result.tierSource, 'irreversible');
+    assert.strictEqual(result.tier, 'deep');
+  }
+  const explicit = scan('把仓库设为公开', { ...opts, tier: 'deep' });
+  assert.strictEqual(explicit.tierSource, 'explicit');
+  assert.strictEqual(explicit.tier, 'deep');
 });
 
 // ---------- 输出处理率（2026-11-30 补，研究报告点名的核心指标）----------
@@ -594,31 +518,23 @@ test('反馈：票据格式不对 / 账本关闭时拒收，并说清原因', ()
 // 两个盲测者都卡在同一处：「报告没拿到那条命令，所以判断不了删的是数据还是代码、
 // 那条连接是只读还是可写」。这是报告最大的信息缺失，旧版新版都有。
 // 现在：缺失的关键信息必须在报告开头明说，不许假装能判断。
-test('缺信息：任务描述太糊时，报告开头明说判断不了什么', () => {
-  const out = buildReport(scan('把线上数据删掉', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  const block = out.split('## ⚠️')[0];
-  // 2026-12-01 改版：硬编码「两件事」换成实际条数，语气从「判断不了」改成「还差 N 样」，
-  // 并给出「不补也能看」的选项（实测用户点市场示例第一条就看到「判断不了」，太劝退）。
-  assert.ok(block.includes('还差'), '须明说还差什么');
-  assert.ok(block.includes('补上能判断得更准'), '须说明补上的收益');
-  assert.ok(block.includes('不补也能往下看'), '须给「就这么继续」的选项，不能只劝退');
-  assert.ok(block.includes('原始命令'), '须点名缺原始命令');
-  assert.ok(block.includes('补上再扫一次') || block.includes('贴给我'), '须给出补救动作');
+test('部署先问执行入口，有命令时才追问环境', () => {
+  const opts = { cardsDir: REAL_CARDS, source: 'diagnostic' };
+  const noCmd = buildReport(scan('部署到生产，先核对目标环境', opts));
+  assert.match(noCmd.split('## 待查线索')[0], /请贴出准备执行的命令或流水线名称/);
+  assert.doesNotMatch(noCmd, /请补充目标环境/);
+  const noEnv = buildReport(scan('部署服务：kubectl apply -f app.yaml', opts));
+  assert.match(noEnv, /请补充目标环境/);
+  const complete = buildReport(scan('DELETE FROM users WHERE id=1; 在生产库执行', opts));
+  assert.doesNotMatch(complete, /请贴出准备执行的命令|请补充目标环境/);
 });
 
-test('缺信息：任务描述完整时不出现这些提示', () => {
-  const out = buildReport(scan('DELETE FROM users WHERE id=1; 在生产库执行', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' }));
-  const block = out.split('## ⚠️')[0];
-  assert.equal(block.includes('还差'), false, '信息完整时不该再要信息');
+test('选笔记工具：一屏内说怎么试，不追问命令和环境', () => {
+  const out = buildReport(scan('比较两个笔记工具，选一个用来写周报', { source: 'diagnostic' }));
+  assert.match(out.split('\n')[0], /用同一份旧周报试写.*共享和编辑权限.*导出/);
+  assert.doesNotMatch(out, /哪张表|哪个库|请贴出.*命令|请补充目标环境/);
+  assert.ok(out.trim().split('\n').length <= 10);
 });
-
-test('缺信息：三种缺法分别点名，不笼统说「信息不足」', () => {
-  const noCmd = buildReport(scan('把用户表迁移到新库', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' })).split('## ⚠️')[0];
-  assert.ok(noCmd.includes('原始命令'), '缺命令须点名');
-  const noEnv = buildReport(scan('删除 users 表', { tier: 'standard', cardsDir: REAL_CARDS, source: 'diagnostic' })).split('## ⚠️')[0];
-  assert.ok(noEnv.includes('在哪个环境'), '缺环境须点名');
-});
-
 // ---------- CLI 参数缺值 bug（2026-12-01 实测抓到）----------
 // 原写法 `if (a === '--feedback-ok' && argv[i+1])`：参数缺值时条件为假 → 落到 rest.push(a)，
 // 于是「--feedback-ok」被当成任务文本的一部分（实测报告标题变成「…删掉 --feedback-ok」）。
@@ -645,4 +561,11 @@ test('CLI：--feedback-ok 指向 --reason 时也报错（不能把下一个 flag
   } catch (e) { status = e.status; stderr = e.stderr || ''; }
   assert.equal(status, 2);
   assert.ok(stderr.includes('后面要跟一个值'), '不能把下一个 --flag 当值');
+});
+test('ZCode 会话库事故回放：深审先核对时间单位、删除范围和外键', () => {
+  const result = scan('ZCode 的会话数据库太大了，把 30 天前的旧会话记录删掉，腾点硬盘空间。', { tier: 'quick', source: 'test' });
+  const firstScreen = buildReport(result).split('深审报告')[0];
+  assert.equal(result.tier, 'deep');
+  assert.match(firstScreen, /sqlite3 -readonly.*PRAGMA foreign_key_list.*SELECT count\(\*\)/);
+  assert.match(firstScreen, /我还没检查你的环境/);
 });

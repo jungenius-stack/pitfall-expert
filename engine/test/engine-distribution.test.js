@@ -52,7 +52,7 @@ test('引擎分发：副本引擎可独立读到全部卡库', () => {
       env: {...process.env, PITFALL_LEDGER: 'off', PITFALL_HOOK_LOG: '0', TMPDIR: dir}
     });
     assert.equal(p.status, 0, p.stderr);
-    assert.ok(p.stdout.includes('踩坑报告'));
+    assert.ok(p.stdout.includes('我还没检查你的环境'));
     assert.match(p.stdout, /(\d+) 张/, '报告须给出加载张数');
     const n = Number(p.stdout.match(/(\d+) 张/)[1]);
     assert.ok(n >= 110, `至少 110 张（实际 ${n}）`);

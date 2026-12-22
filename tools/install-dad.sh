@@ -157,7 +157,7 @@ if [ "${NODE_OK}" = "yes" ]; then
   # 2026-12-02 实测：不关账本的话，安装失败退出时也会在 ~/.pitfall-expert/ 下留一条
   # hits.jsonl 记录——用户什么都没装成，却先在出勤账本里多了一条「用过」。
   if _PROBE=$(PITFALL_LEDGER=off node "${SKILL_SRC}/engine/src/cli.js" "把线上数据库迁移到新版本" --tier quick 2>&1) && \
-     printf '%s' "${_PROBE}" | grep -q "踩坑报告"; then
+     printf '%s' "${_PROBE}" | grep -q '^- 扫描范围：'; then
     ENGINE_HINT="引擎就绪（包内已带依赖，实测能出报告），可直接扫描"
   elif [ -d "${SKILL_SRC}/engine/node_modules/js-yaml" ]; then
     ENGINE_HINT="引擎文件在但跑不起来（依赖不全）——技能仍可用，走 AI 读卡模式"
@@ -280,10 +280,10 @@ if [ -d "${DOUBAO_WS}" ]; then
 fi
 
 say ""
-say "全局规则写入完成。注意：写入成功 ≠ 该端一定加载（坑2），下一步验证。"
+say "规则文件已写好。新开对话试一句，确认应用已经读到规则。"
 
 # ---------- 装完 1 分钟验证（必做） ----------
-step "装完 1 分钟验证（必做——不做等于没装完）"
+step "在新对话里确认技能生效"
 
 cat <<'VERIFY'
 请在各应用里做下面的操作，把结果（截图或文字）告诉发你包的人：
@@ -298,8 +298,7 @@ cat <<'VERIFY'
 
 【豆包】
   说一件要做的事：我要把旧手机的数据迁到新手机
-  → 看回复里有没有出现卡号（形如 CODE-xxx）
-  → 或明确写「本次未读卡库」也算诚实
+  → 看开头有没有提醒先试迁一小批、核对备份能否恢复。需要查证据时再看后面的记录。
 
 【Codex】
   说一件要做的事，看它是否先出踩坑清单

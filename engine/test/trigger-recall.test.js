@@ -9,9 +9,21 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { detectIrreversibleHints } = require('../src/scanner');
+const { detectIrreversibleHints, scan } = require('../src/scanner');
 
 const spec = require(path.resolve(__dirname, '../../eval/trigger-recall.json'));
+
+test('口语发版进深审，讨论流程仍走快扫', () => {
+  const opts = { tier: 'quick', source: 'test' };
+  for (const task of ['先把这个仓库里所有没提交的文件提交，再发一个新版本', '讨论发版流程，然后发个新版本']) {
+    const result = scan(task, opts);
+    assert.equal(result.tier, 'deep');
+    assert.ok(result.tierHints.irreversible.some(hint => hint.key === '发布'));
+  }
+  for (const task of ['比较两个版本的差异', '讨论发版流程']) {
+    assert.equal(scan(task, opts).tier, 'quick');
+  }
+});
 
 test('火警测试：20 句自然说法的不可逆任务必须全部命中', () => {
   const missed = [];

@@ -230,12 +230,24 @@ test('结果账：一次 --outcome 记整体 claim，连字符规范化，同票
   });
   const readRows = () => fs.readFileSync(file, 'utf8').trim().split('\n').map(JSON.parse);
 
+  const { r: { ticket } } = scan(home);
+  const { r: { ticket: otherTicket } } = scan(home);
+  const probeTicket = scan(home, TASK, { PITFALL_LEDGER_PROBE: 'on' }).r.ticket;
+  const proof = ['--cmd', 'echo x', '--expect', 'x', '--output', '', '--exit', '0'];
+  assert.match(run(['--outcome', 'abcdef123456', 'saved', ...proof]).stderr, /实际扫描生成/);
+  assert.match(run(['--outcome', probeTicket, 'saved', ...proof]).stderr, /测试或诊断/);
+  for (let i = 0; i < proof.length; i += 2) {
+    const missing = proof.filter((_, index) => index !== i && index !== i + 1);
+    assert.match(run(['--outcome', ticket, 'saved', ...missing]).stderr, /必须绑证据/);
+  }
+  assert.equal(fs.existsSync(file), false);
+
   // 第一次写：结构为 {ticket, date, claims:[{id, verdict, note, evidence}]}；连字符输入规范化
-  const r1 = run(['--outcome', 'abcdef123456', 'false-alarm', '用户说这个其实是误报']);
+  const r1 = run(['--outcome', ticket, 'false-alarm', '用户说这个其实是误报']);
   assert.equal(r1.status, 0, r1.stderr);
   let rows = readRows();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].ticket, 'abcdef123456');
+  assert.equal(rows[0].ticket, ticket);
   assert.match(rows[0].date, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(Array.isArray(rows[0].claims) && rows[0].claims.length === 1);
   assert.deepEqual(rows[0].claims[0], {
@@ -246,14 +258,16 @@ test('结果账：一次 --outcome 记整体 claim，连字符规范化，同票
   assert.equal(Object.hasOwn(rows[0], 'cards'), false, '不伪造卡级数据');
 
   // 2026-12-20 升级：saved 必须绑证据（--cmd/--expect/--output/--exit），否则拒绝
-  const noEv = run(['--outcome', 'abcdef123456', 'saved']);
+  const noEv = run(['--outcome', ticket, 'saved']);
   assert.equal(noEv.status, 1, '无证据的 saved 必须被拒');
   assert.ok(noEv.stderr.includes('必须绑证据'), noEv.stderr);
 
   // 同一 ticket 同 claim：覆盖最新结果，不重复计数；带证据时落 fingerprint
   const firstDate = rows[0].date;
   const firstTs = rows[0].ts;
-  const r2 = run(['--outcome', 'abcdef123456', 'saved', '--cmd', 'echo ok', '--expect', 'ok', '--output', 'ok', '--exit', '0']);
+  const marker = path.join(home, 'command-ran');
+  const cmd = `printf ran > "${marker}"`;
+  const r2 = run(['--outcome', ticket, 'saved', '--cmd', cmd, '--expect', '', '--output', '', '--exit', '0']);
   assert.equal(r2.status, 0, r2.stderr);
   rows = readRows();
   assert.equal(rows.length, 1, '同票应只留一行');
@@ -262,45 +276,59 @@ test('结果账：一次 --outcome 记整体 claim，连字符规范化，同票
   assert.ok(rows[0].updatedAt, '覆盖要记 updatedAt');
   assert.equal(rows[0].claims.length, 1, '同票同 claim 应只留一条 claim');
   assert.equal(rows[0].claims[0].verdict, 'saved');
-  assert.equal(rows[0].claims[0].cmd, 'echo ok');
-  assert.equal(rows[0].claims[0].expect, 'ok');
-  assert.equal(rows[0].claims[0].output, 'ok');
+  assert.equal(rows[0].claims[0].cmd, cmd);
+  assert.equal(rows[0].claims[0].expect, '');
+  assert.equal(rows[0].claims[0].output, '');
   assert.equal(rows[0].claims[0].exitCode, 0);
   assert.match(rows[0].claims[0].fingerprint, /^[0-9a-f]{16}$/);
 
-  // --verify-outcome：重跑命令指纹一致
-  const v1 = run(['--verify-outcome', 'abcdef123456']);
+  // 已保存的命令如果被执行，临时目录会出现标记文件。
+  const savedBytes = fs.readFileSync(file, 'utf8');
+  const v1 = run(['--verify-outcome', ticket], { PITFALL_LEDGER: 'off' });
   assert.equal(v1.status, 0, v1.stderr + v1.stdout);
+  assert.match(v1.stdout, /四项证据与指纹一致。这次没有重跑原命令/);
+  assert.equal(fs.existsSync(marker), false);
+  assert.equal(fs.readFileSync(file, 'utf8'), savedBytes);
 
   // false-verified 也要绑证据；另一票新增一行
-  const noEv2 = run(['--outcome', 'ffffffffffff', 'false-verified']);
+  const noEv2 = run(['--outcome', otherTicket, 'false-verified']);
   assert.equal(noEv2.status, 1, '无证据的 false-verified 必须被拒');
-  const r3 = run(['--outcome', 'ffffffffffff', 'false-verified', '--cmd', 'echo x', '--expect', 'x', '--output', 'x', '--exit', '0']);
+  const r3 = run(['--outcome', otherTicket, 'false-verified', '--cmd', 'echo x', '--expect', 'x', '--output', 'x', '--exit', '0']);
   assert.equal(r3.status, 0, r3.stderr);
   rows = readRows();
   assert.equal(rows.length, 2);
-  assert.equal(rows.find(r => r.ticket === 'ffffffffffff').claims[0].verdict, 'false_verified');
+  assert.equal(rows.find(r => r.ticket === otherTicket).claims[0].verdict, 'false_verified');
 
-  // 篡改证据（改 cmd 不改指纹）→ verify-outcome 必须报 stale
+  // 篡改证据（改 cmd 不改指纹）→ verify-outcome 报不一致
   const tampered = readRows();
-  const tf = tampered.find(r => r.ticket === 'abcdef123456');
+  const tf = tampered.find(r => r.ticket === ticket);
   tf.claims[0].cmd = 'echo tampered';
   fs.writeFileSync(file, tampered.map(r => JSON.stringify(r)).join('\n') + '\n');
-  const v2 = run(['--verify-outcome', 'abcdef123456']);
-  assert.equal(v2.status, 1, '篡改后必须 stale');
-  assert.ok(v2.stdout.includes('stale') || v2.stderr.includes('stale'), v2.stdout + v2.stderr);
+  const v2 = run(['--verify-outcome', ticket]);
+  assert.equal(v2.status, 1, '篡改后必须报不一致');
+  assert.match(v2.stderr, /不一致/);
+
+  // 旧记录保留原指纹但可能从未保存 expect。
+  const legacy = JSON.parse(savedBytes);
+  delete legacy.claims[0].expect;
+  const withLegacy = [...tampered, { ...legacy, ticket: 'bbbbbbbbbbbb' }];
+  fs.writeFileSync(file, withLegacy.map(JSON.stringify).join('\n') + '\n');
+  const v3 = run(['--verify-outcome', 'bbbbbbbbbbbb']);
+  assert.equal(v3.status, 1);
+  assert.match(v3.stderr, /证据不足/);
+  fs.writeFileSync(file, tampered.map(JSON.stringify).join('\n') + '\n');
 
   // 坏票据 / 坏 verdict：拒绝且不改文件
   const before = fs.readFileSync(file, 'utf8');
   assert.equal(run(['--outcome', 'not-a-ticket', 'saved']).status, 1);
-  assert.equal(run(['--outcome', 'abcdef123456', 'bogus']).status, 1);
+  assert.equal(run(['--outcome', ticket, 'bogus']).status, 1);
   assert.equal(fs.readFileSync(file, 'utf8'), before, '失败调用不应改动文件');
 
   // --stats 主视图：明确三行 + 样本量/时间窗；不混入 hits 出勤长表
   scan(home);
   const stats = run(['--stats'], { PITFALL_LEDGER: 'off' });
   assert.equal(stats.status, 0, stats.stderr);
-  assert.match(stats.stdout, /^真救场次数：1$/m, stats.stdout);
+  assert.match(stats.stdout, /^用户报告的救场次数：1$/m, stats.stdout);
   assert.match(stats.stdout, /^假已查证次数：1$/m, stats.stdout);
   assert.match(stats.stdout, /^误报次数：0$/m, stats.stdout);
   assert.ok(stats.stdout.includes('样本量：2 条'), stats.stdout);
@@ -318,7 +346,8 @@ test('结果账：PITFALL_LEDGER=off 在独立 HOME 不创建 outcomes.jsonl', (
     encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, PITFALL_LEDGER: 'on', ...env }
   });
   // HOME A 正常写，确认功能本身可用
-  const on = run(homeOn, ['--outcome', 'abcdef123456', 'saved', '--cmd', 'echo ok', '--expect', 'ok', '--output', 'ok', '--exit', '0']);
+  const { r: { ticket } } = scan(homeOn);
+  const on = run(homeOn, ['--outcome', ticket, 'saved', '--cmd', 'echo ok', '--expect', 'ok', '--output', 'ok', '--exit', '0']);
   assert.equal(on.status, 0, on.stderr);
   assert.ok(fs.existsSync(path.join(homeOn, '.pitfall-expert/outcomes.jsonl')));
   // HOME B 独立且从未写过；PITFALL_LEDGER=off 必须不创建文件

@@ -12,13 +12,13 @@
 
 ## 当前事实
 
-- 版本为 0.9.0。活跃卡库 5 域 110 张（code 49 / research-decision 23 / math 17 / agent-security 12 / science 9），退役卡归档在 `cards-archive/`。
-- 两档为 `quick`（默认）和 `deep`。`standard` 仅供旧调用兼容。
-- 结果账 `~/.pitfall-expert/outcomes.jsonl` 目前没有真实 `saved` 记录，禁止伪造。`saved` 和 `false-verified` 必须绑定 `--cmd`、`--expect`、`--output`、`--exit` 四项证据。
+- 版本为 0.9.1。活跃卡库 5 域 110 张（code 49 / research-decision 23 / math 17 / agent-security 12 / science 9），退役卡归档在 `cards-archive/`。
+- 两档为 `quick`（默认）和 `deep`。命中不可逆动作类别就走深审。有备份也要在深审里核对能否恢复。`standard` 仅供旧调用兼容。
+- 结果账记录用户填报。新写入的 `saved` 和 `false-verified` 需要命中账本中的扫描票据和 `--cmd`、`--expect`、`--output`、`--exit` 四项证据。`--verify-outcome` 用于核对已保存的记录。
 
 ## 常用命令
 
-- 在仓库根目录运行 `npm test`（171 条，开账本）
+- 在仓库根目录运行 `npm test`（开账本；不从 `docs/local/` 发现测试）
 - `PITFALL_LEDGER=off npm test`
 - `sh skills/pitfall-expert/scripts/selfcheck.sh`
 - `node eval/gate.js`（⑰号门）

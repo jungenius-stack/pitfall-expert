@@ -57,7 +57,10 @@ async function loadEngine(engineDir) {
   const scanner = pick(await import(pathToFileURL(path.join(engineDir, 'src', 'scanner.js')).href));
   const reporter = pick(await import(pathToFileURL(path.join(engineDir, 'src', 'report.js')).href));
   const gate = pick(await import(pathToFileURL(path.join(engineDir, 'src', 'gate-core.cjs')).href));
-  return { scan: scanner.scan, loadCards: scanner.loadCards, buildReport: reporter.buildReport, gate };
+  return {
+    scan: scanner.scan, loadCards: scanner.loadCards, detectIrreversibleHints: scanner.detectIrreversibleHints,
+    buildReport: reporter.buildReport, gate
+  };
 }
 
 /**
@@ -79,7 +82,7 @@ export async function decide(exec, opts = {}) {
     return {
       action: 'allow',
       degraded: true,
-      reason: '踩坑专家：未找到引擎（engine/src/scanner.js）——本次不产出风险扫描，不得理解为没有坑；可用 PITFALL_ENGINE_DIR 指定引擎目录'
+      reason: '踩坑专家未找到引擎，报告没有生成，也没有拦下这次调用。请用 PITFALL_ENGINE_DIR 指定包含 src/scanner.js 的目录。'
     };
   }
 
@@ -114,18 +117,18 @@ export async function decide(exec, opts = {}) {
     logDecision(logOn, { ts: new Date().toISOString(), event: 'pre-execute', mode, decision: 'hard_block', tool: toolOf(exec), rules: hardCards, input: digestOf(ext.task) });
     return {
       action: 'deny',
-      reason: `踩坑专家·阻断：具体异常——命中硬拦截规则（${hardCards.join(', ')}），这次调用属于不可逆/泄密类操作。后果：执行后收不回。被拦内容摘要：${String(ext.task || '').slice(0, 120)}。行动：先确认目标与备份，再人工执行；或设 PITFALL_HOOK_MODE=report 改为只报告（规则来自坑卡 intercept 字段，可解释可审计）。`
+      reason: engine.gate.ruleNotice(hardCards, true)
     };
   }
 
   if (ext.skip) {
     if (hardCards.length > 0) {
       logDecision(logOn, { ts: new Date().toISOString(), event: 'pre-execute', mode, decision: 'hard_warn', tool: toolOf(exec), rules: hardCards, input: digestOf(ext.task) });
-      return { action: 'allow', warn: `踩坑专家·🔴 高危：硬规则命中（${hardCards.join(', ')}）——report 模式未拦截，请人工确认后再执行。` };
+      return { action: 'allow', warn: engine.gate.ruleNotice(hardCards, false, true) };
     }
     if (softRuleCards.length > 0) {
       logDecision(logOn, { ts: new Date().toISOString(), event: 'pre-execute', mode, decision: 'soft_warn', tool: toolOf(exec), rules: softRuleCards, cards: [], input: digestOf(ext.task) });
-      return { action: 'allow', warn: `踩坑专家·警告：软规则（${softRuleCards.join(', ')}）——已放行，请复核本次调用。` };
+      return { action: 'allow', warn: engine.gate.ruleNotice(softRuleCards) };
     }
     return { action: 'allow', skipped: true };
   }
@@ -133,22 +136,25 @@ export async function decide(exec, opts = {}) {
   let report;
   let result;
   try {
+    if (!d.decision && (d.channel !== 'Bash' || !engine.detectIrreversibleHints(ext.task).length)) {
+      return { action: 'allow', skipped: true };
+    }
     result = engine.scan(ext.task, { tier, domain: 'auto', source: 'dsh' });
     report = engine.buildReport(result);
   } catch (e) {
     logDecision(logOn, { ts: new Date().toISOString(), event: 'pre-execute', mode, decision: 'error', tool: toolOf(exec), input: digestOf(ext.task) });
-    return { action: 'allow', degraded: true, reason: '踩坑专家：扫描失败（fail-open 放行）——不得理解为没有坑' };
+    return { action: 'allow', degraded: true, reason: `踩坑专家扫描失败，报告没有生成，也没有拦下这次调用。原因：${e.message}。请核对操作目标，再单独扫描一次。` };
   }
 
   const high = engine.gate.highRiskCards(result);
   const warnParts = [];
-  if (hardCards.length) warnParts.push(`硬规则命中（${hardCards.join(', ')}）——report 模式未拦截，请人工确认`);
-  if (softRuleCards.length) warnParts.push(`软规则（${softRuleCards.join(', ')}）`);
+  if (hardCards.length) warnParts.push(engine.gate.ruleNotice(hardCards, false, true));
+  if (softRuleCards.length) warnParts.push(engine.gate.ruleNotice(softRuleCards));
   // 元坑⑳实测教训：词面高危卡在普通任务上可命中 9 张——只提示不进警告主渠道，且仅 block 模式提示
-  if (mode === 'block' && high.length) warnParts.push(`词面高危 ${high.length} 项（${high.map(s => s.card.id).join(', ')}）未阻断（阻断仅限硬规则）`);
+  if (mode === 'block' && high.length) warnParts.push(`这次调用没有被拦下。描述里有 ${high.length} 条待查线索，见报告。`);
   if (warnParts.length) {
     logDecision(logOn, { ts: new Date().toISOString(), event: 'pre-execute', mode, decision: 'soft_warn', tool: toolOf(exec), rules: [...hardCards, ...softRuleCards], cards: high.map(s => s.card.id), input: digestOf(ext.task) });
-    return { action: 'allow', report, warn: `踩坑专家·警告：${warnParts.join(' + ')}——已放行，请复核。` };
+    return { action: 'allow', report, warn: warnParts.join('\n') };
   }
 
   logDecision(logOn, { ts: new Date().toISOString(), event: 'pre-execute', mode, decision: 'pass', tool: toolOf(exec), cards: high.map(s => s.card.id), input: digestOf(ext.task) });

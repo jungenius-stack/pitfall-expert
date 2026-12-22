@@ -8,7 +8,7 @@
 # 判定表（前置）：
 #   ① 复制后未装依赖，CLI 必须失败      ⇒ 证明依赖确实需要（反向失败=node_modules 泄漏进副本，判定失效）
 #   ② install.sh 退出 0 且报告依赖就绪   ⇒ 引导生效
-#   ③ 之后 CLI 产出「踩坑报告」          ⇒ 新用户路径打通
+#   ③ 之后 CLI 产出扫描记录             ⇒ 新用户路径打通
 #   ④ install.sh 输出含 group 格式注册片段 ⇒ 踏板片段在岗
 #   任一不满足 ⇒ exit 1；复制/克隆失败 ⇒ exit 2（未判定，不得当通过）
 # 副作用：只写 /tmp 与一个临时 HOME（技能副本装进临时 HOME，不碰真实 ~/.agents 等）；PITFALL_LEDGER=off 不入账本。
@@ -30,11 +30,11 @@ fi
 echo "[PASS] ① 零依赖目录下 CLI 失败（符合预期：依赖确实需要）"
 
 HOME="$FAKE_HOME" sh install.sh >"$TMP/install.log" 2>&1 || { echo "[FAIL] ② install.sh 退出非 0"; cat "$TMP/install.log"; exit 1; }
-grep -q "引擎依赖已安装\|引擎依赖已就绪" "$TMP/install.log" && echo "[PASS] ② install.sh 引导了引擎依赖" \
+grep -q "命令行可用\|命令行依赖已安装" "$TMP/install.log" && echo "[PASS] ② install.sh 引导了引擎依赖" \
   || { echo "[FAIL] ② install.sh 未报告依赖就绪（网络？）"; cat "$TMP/install.log"; exit 1; }
 
 OUT=$(node engine/src/cli.js "迁移生产数据库，注意时区" --tier quick 2>&1)
-echo "$OUT" | grep -q "踩坑报告" && echo "[PASS] ③ install.sh 之后 CLI 产出报告" || { echo "[FAIL] ③ CLI 无报告：$OUT"; exit 1; }
+echo "$OUT" | grep -q '^- 扫描范围：' && echo "[PASS] ③ install.sh 之后 CLI 产出报告" || { echo "[FAIL] ③ CLI 无报告：$OUT"; exit 1; }
 
 grep -q '"hooks": \[' "$TMP/install.log" && echo "[PASS] ④ install.sh 打印了 group 格式注册片段" || { echo "[FAIL] ④ 未打印注册片段"; exit 1; }
 grep -q "$TMP/copy/hooks/pre-tool-use.sh" "$TMP/install.log" && echo "[PASS] ④ 片段里的路径是绝对路径且指向本副本" || { echo "[FAIL] ④ 片段路径不对"; exit 1; }

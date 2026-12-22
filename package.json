@@ -1,6 +1,6 @@
 {
   "name": "pitfall-expert",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Catch the known pitfalls before your agent starts — 110 evidence-backed pitfall cards across five domains. Each card pairs one avoidance move with one runnable check. The report says upfront what must be verified before you start, then separates what was checked / what you still need to check / what this scan could not see. Skill + MCP engine + hooks.",
   "license": "MIT",
   "type": "commonjs",
@@ -63,7 +63,7 @@
   "scripts": {
     "start": "node engine/src/index.js",
     "scan": "node engine/src/cli.js",
-    "test": "node --test $(find . -name \"*.test.js\" -not -path \"*/node_modules/*\" | sort)",
+    "test": "node --test $(find . -path './docs/local' -prune -o -name '*.test.js' -not -path '*/node_modules/*' -print | sort)",
     "selfcheck": "sh skills/pitfall-expert/scripts/selfcheck.sh",
     "gate": "node eval/gate.js",
     "test:engine": "npm --prefix engine test",

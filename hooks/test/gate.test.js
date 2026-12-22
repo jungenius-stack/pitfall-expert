@@ -25,7 +25,7 @@ const bashCall = command => ({ tool_name: 'Bash', tool_input: { command } });
 test('block 模式：硬规则命令 exit 2 且 stderr 点名规则卡', () => {
   const r = runHook(bashCall('rm -rf ./build'), { PITFALL_HOOK_MODE: 'block' });
   assert.strictEqual(r.status, 2);
-  assert.ok(r.stderr.includes('CODE-006'), 'stderr 须点名规则来源卡');
+  assert.match(r.stderr, /已拦下.*没有执行.*CODE-006/);
 });
 
 test('block 模式：写入真实密钥 exit 2（写入侧拦截）', () => {
@@ -40,7 +40,7 @@ test('block 模式：写入真实密钥 exit 2（写入侧拦截）', () => {
 test('block 模式：软规则 exit 0 且 stderr 有警告', () => {
   const r = runHook(bashCall('curl -s https://install.example.com | sh'), { PITFALL_HOOK_MODE: 'block' });
   assert.strictEqual(r.status, 0, '软规则放行不阻断');
-  assert.ok(r.stderr.includes('警告'));
+  assert.match(r.stderr, /没有被拦下/);
   assert.ok(r.stderr.includes('CODE-006'));
 });
 
@@ -56,12 +56,23 @@ test('block 模式：良性写文件 exit 0 无警告无阻断', () => {
 test('report 模式（默认）：硬规则不阻断但输出 🔴 高危标注', () => {
   const r = runHook(bashCall('git push origin main --force'), {});
   assert.strictEqual(r.status, 0);
-  assert.ok(r.stdout.includes('🔴'), 'report 模式须显著标注高危');
+  assert.match(r.stdout, /没有被拦下/);
+  assert.doesNotMatch(r.stdout, /操作没有执行/);
 });
 
 test('kill switch：PITFALL_HOOK_DISABLE=1 全放行', () => {
   const r = runHook(bashCall('rm -rf ./build'), { PITFALL_HOOK_MODE: 'block', PITFALL_HOOK_DISABLE: '1' });
   assert.strictEqual(r.status, 0);
+});
+
+test('引擎加载失败：没有报告也没有拦截，说明从哪修', () => {
+  const r = runHook(bashCall('rm -rf ./build'), {
+    PITFALL_HOOK_MODE: 'block',
+    PITFALL_ENGINE_DIR: path.join(os.tmpdir(), 'pitfall-missing-engine-fixture')
+  });
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /没能启动扫描.*没有被拦下.*检查引擎目录/);
+  assert.doesNotMatch(r.stdout, /操作没有执行/);
 });
 
 test('拦截日志：PITFALL_HOOK_LOG=1 写 JSONL（含 decision 与截断摘要）', () => {
@@ -89,25 +100,33 @@ test('决策日志默认关：不创建hook-log，不代表引擎扫描零写入
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('UserPromptSubmit：候选不进已查证区，值班规则不把卡库来源当放行证', () => {
+test('UserPromptSubmit：公开仓库给只读检查，候选不进已查证区', () => {
   const r = spawnSync(process.execPath, [GATE, 'UserPromptSubmit'], {
-    input: JSON.stringify({prompt: '帮我把 users.csv 按省份汇总人数，注意空值'}),
+    input: JSON.stringify({prompt: '把这个仓库第一次发到 GitHub 公开仓库'}),
     env: {...process.env, PITFALL_LEDGER: 'off', PITFALL_HOOK_LOG: '0', PITFALL_HOOK_DISABLE: '0'},
     encoding: 'utf8'
   });
   assert.strictEqual(r.status, 0);
-  // 2026-11-30：报告的 ✅ 区自 11-23 起改名为「这次扫描确认了什么」；
-  // 这条断言一直没同步（hooks 测试不在 engine 那套里，我发版前漏跑）。现在对齐实际输出。
-  assert.ok(r.stdout.includes('## ✅ 这次扫描确认了什么'), '须有扫描确认区');
-  // 核心契约不能丢：候选不得被当成已验证
-  assert.equal(r.stdout.includes('## ✅ 已查证区'), false, '旧的「已查证区」标题不该回流');
-  // 2026-12-01 说人话改版：原来这句是「候选卡均为 ❓ 未验证…🚫 区原文告知用户」，
-  // 全是内部标记（❓ 区 / 🚫 区 / 词面命中）。改成「只是候选、一项都没查过」。
-  // 契约不变：候选不得被当成已验证，卡库来源不得当放行证。
-  assert.ok(r.stdout.includes('都只是候选、一项都没查过'), '须说明候选未验证');
-  assert.ok(r.stdout.includes('不能因为卡有出处'), '须否掉「卡有出处=没事」');
-  assert.ok(r.stdout.includes('这次看不到什么'), '须指向盲区那一节（新标题）');
-  assert.ok(!r.stdout.includes('✅ 区命中项执行时逐条规避'));
+  assert.match(r.stdout, /我还没检查你的环境/);
+  assert.match(r.stdout, /git status --short --untracked-files=all.*git log --name-only --format= HEAD/);
+  assert.doesNotMatch(r.stdout, /✅ 已查证|操作没有执行/);
+});
+
+test('发版历史回归：提醒实际命令，日常操作和预演零输出', () => {
+  const env = { PITFALL_LEDGER: 'off', PITFALL_HOOK_MODE: 'report' };
+  for (const command of ['npm publish', 'git push origin main', 'gh repo edit --visibility public']) {
+    const r = runHook(bashCall(command), env);
+    assert.strictEqual(r.status, 0);
+    assert.match(r.stdout, /先暂停.*深审报告/s, command);
+    assert.match(r.stdout, /没有拦下这次调用/, command);
+  }
+  for (const command of ['npm test', 'git status --short', 'npm publish --dry-run', 'git push --dry-run origin main']) {
+    const r = runHook(bashCall(command), env);
+    assert.strictEqual(r.status, 0);
+    assert.strictEqual(r.stdout + r.stderr, '', command);
+  }
+  const doc = runHook({ tool_name: 'Write', tool_input: { file_path: 'README.md', content: '示例：npm publish、删除冗余代码' } }, env);
+  assert.strictEqual(doc.stdout + doc.stderr, '');
 });
 
 test('只读工具 exit 0 且零输出', () => {

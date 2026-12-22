@@ -61,7 +61,7 @@ git clone https://github.com/jungenius-stack/pitfall-expert.git && cd pitfall-ex
 
 你的 agent 说**「搞定了」**——迁移根本没成。它顺着注定翻车的方案点头，把单次走运当稳定，你是在收到账单时才发现的。
 
-**踩坑专家**在任务动手**之前**扫描：拿任务对照 `cards/` 五域 110 张坑卡——每张都从真实事故与同行评审研究提纯——每条阻断级坑绑定**可执行验证器**（判定表前置+执行结果回填），输出**诚实的结构化报告**：先说「动手前必须完成的检查」，再分三块交代——✅ 这次扫描确认了什么 / ❓ 需要你去查的（每条附 5 分钟内的补验动作）/ 🚫 这次看不到什么。
+动手前，把任务交给踩坑专家和本地 110 张卡对照。快扫用一屏说清下一步。遇到发版、删数据等收不回的动作，会先提示要处理的事，再给检查办法。自动扫描只读任务描述和卡库。报告写「已查证」时，要能拿出实际运行的命令、原样输出和时间。
 
 这些失效模式都有测量数字背书：agent 把可做任务判成「做不到」占 WebArena 失败的 54.9%；宣称完成但环境没变（MAST）；弱测试假绿（SWE-bench 7.8%「通过」补丁是错的）；单次走运当稳定（pass^8 < 25%）；用户错了也附和（Science 2026：51%）。这些研究本身就是卡库的种子卡——卡数以 `cards/` 目录实数为准。
 
@@ -70,27 +70,15 @@ git clone https://github.com/jungenius-stack/pitfall-expert.git && cd pitfall-ex
 > **效应上限（诚实声明，2026-10-18 补）**：同类「检查清单」干预在真实高风险场景的实证是**分叉的**——WHO 手术清单全球对照死亡率 RR≈0.53（Haynes, NEJM 2009），但加拿大安大略 101 家医院、n≈21.5 万台的强制推行实验**零效应**（死亡 OR=0.91, P=0.13；Urbach, NEJM 2014）。分歧的中介变量是**执行保真度**（挪威阶梯楔形 RCT 证实「三部分全做」才有效）。所以：**本工具的效果取决于你是否真的按报告执行阻断待办**，纸面合规状态下效应可以归零。我们不承诺「装了就更安全」，只承诺「你能分清哪些查过、哪些没查」。
 
 <details>
-<summary><strong>你的 agent 交回什么</strong>——未发布工作区引擎输出节选（快扫档，省略部分字段和候选）</summary>
+<summary><strong>快扫开头示例</strong></summary>
 
 ```text
-# 踩坑报告 · ⚡ 快扫
-- 任务：帮我把 users.csv 按省份汇总人数，注意处理空值和重复行
-- 领域判定：代码（中）｜110 张坑卡逐条词面评分，不是逐条事实核验
-
-## ✅ 已查证区（0 项）
-本引擎只做坑卡召回，未执行验证器，也未核读外部来源。
-
-## ❓ 未验证区（5 项）
-### [CODE-014] CSV/数据解析 …
-- 本次任务状态：❓ 仅词面召回；未执行验证器，尚不能判断本任务是否存在此坑
-### [CODE-013] 空值与边界输入 …
-……其余三项候选略；不表示三个坑已经成立
-
-## 🚫 盲区声明
-原始来源和补充出处均未在本次核读，相关性与时效须另核。
+可以先用同一份旧周报试写。如果周报要多人共编，试一下共享和编辑权限。
+再导出一份，确认换工具后还能打开。
+我只按你的描述对照了本地卡库。我还没检查你的环境。
 ```
 
-上面5项是实跑召回数量，不是5项已证实风险。报告分开展示卡库原始来源与补充网址线索；有出处也不等于本任务已验证。调用方完成实际检查、记录原始结果与适用边界后，才能在最终报告中作核验结论。
+命令行加 `--full` 可看候选条目、出处和匹配细节。要看检查办法，加 `--tier deep`。
 
 </details>
 
@@ -115,7 +103,7 @@ git clone https://github.com/jungenius-stack/pitfall-expert.git && cd pitfall-ex
 **命令行扫**（`install.sh` 已顺手装好引擎依赖；只 clone 没跑 install.sh 的，先 `npm install`）：
 
 ```bash
-node engine/src/cli.js "把 users.csv 导入 SQLite，注意空值和编码" --tier standard
+node engine/src/cli.js "把 users.csv 导入 SQLite，注意空值和编码" --tier quick
 ```
 
 **装门控（推荐）**——技能自动激活率只有 20–50%（社区实测，非同行评审测量），门控不靠任何人的自觉：`install.sh` 末尾会打印一段填好绝对路径的注册片段，合并进 `~/.claude/settings.json` 即可（不自动写入——拦人的东西不静默装）；细节与分级见 [hooks/README.md](hooks/README.md)（默认先报告后放行；`PITFALL_HOOK_MODE=block` 硬拦 `rm -rf`、`git push --force`）与 [dsh-plugin/README.md](dsh-plugin/README.md)。
@@ -126,7 +114,7 @@ node engine/src/cli.js "把 users.csv 导入 SQLite，注意空值和编码" --t
 
 ## 工作原理
 
-agent（或 CLI）拿任务对照 `cards/<domain>.yaml` 扫描——每张命中带证据，每条真坑绑可运行验证器。技能人格（L0–L5 流水线 + M1–M13 机制）跑引擎跑不了的部分：L2 两问分级、不对称性判断、回写预告。报告写完过五条 DoD 机检（`dod_check.py`）。**技能=说明书，引擎=肌肉，门控=安全带。**
+agent（或 CLI）拿任务对照 `cards/<domain>.yaml` 扫描——每张命中带证据，每条真坑绑可运行验证器。技能按五步流程（已取代 L0–L5）跑引擎跑不了的部分：定档、判断能不能撤回、把命中转成具体检查动作。报告写完过 DoD 机检（`dod_check.py`）。**技能=说明书，引擎=肌肉，门控=安全带。**
 
 ## 卡库分层：公共精萃 + 个人案例模板
 
@@ -195,14 +183,14 @@ agent（或 CLI）拿任务对照 `cards/<domain>.yaml` 扫描——每张命中
 卡库靠真实案例升级。踩了坑没拦住（漏报）或不相干任务被命中（误报），重跑一次带 `--feedback`：输出脱敏反馈包——卡 ID、分数、卡库/引擎版本、域判定；**默认不含任务原文**（附原文加 `--with-task`，提交前自查敏感信息）——直接贴进[漏报](.github/ISSUE_TEMPLATE/false-negative.md)/[误报](.github/ISSUE_TEMPLATE/false-positive.md) issue 模板。每个案例都会变成噪音电池与评测集的回归样本。
 
 ```bash
-node engine/src/cli.js "你的任务" --tier standard --feedback
+node engine/src/cli.js "你的任务" --tier quick --feedback
 ```
 
 > **实战征集**：如果它真的替你拦下过一次坑，开一个带 `showcase` 标签的 issue——真实案例会变成新卡，署名进 source_ref。
 
 ## 本地数据与隐私
 
-引擎默认向 `~/.pitfall-expert/hits.jsonl` 写本地命中账本，用于统计与验票，不会自动上传。**仅源码变更，尚未同步已安装端、未发版**：即将采用的新默认仅存 `schemaVersion: 2`、`ts`、`ticket`、`source`、`tier`、`domain`、`taskHash`（完整任务的 SHA-256），以及仅含 `id`/`score` 的 `hits`，不存任务原文或 `trig`。无盐摘要只用于匹配，不是匿名化、防伪或抗字典措施。旧记录原样保留。
+引擎默认向 `~/.pitfall-expert/hits.jsonl` 写本地命中账本，用于统计与验票，不会自动上传。**v0.9.0 起**：默认仅存 `schemaVersion: 2`、`ts`、`ticket`、`source`、`tier`、`domain`、`taskHash`（完整任务的 SHA-256），以及仅含 `id`/`score` 的 `hits`，不存任务原文或 `trig`。无盐摘要只用于匹配，不是匿名化、防伪或抗字典措施。旧记录原样保留。
 
 `PITFALL_LEDGER_TASK=on` 才额外以 `task` 保存前 60 个 UTF-16 码元，短前缀也可能泄密，不建议公开。`PITFALL_LEDGER=off` 关闭账本写入且不签票，不清理旧记录，不去除 stdout/返回 AI 客户端报告中的完整任务，也不关闭独立日志。hook 决策日志默认关，开启后可保留最多 200 个 UTF-16 码元的输入。文件权限、客户端处理与新旧验票边界见 [PRIVACY.md](PRIVACY.md#中文)；票据不是签名，有票不证明 verifier 已执行。
 
@@ -239,7 +227,7 @@ node engine/src/cli.js "你的任务" --tier standard --feedback
 <details>
 <summary><strong>门控会拖慢我的 agent 吗？</strong></summary>
 
-门控跑快扫档（亚秒级本地关键词匹配）。默认模式只报告不拦；block 模式只拦破坏性命令。急停开关：`PITFALL_HOOK_DISABLE=1`。
+门控在本地扫描。默认快扫，识别到不可逆动作线索时生成深审报告。默认模式只报告；block 模式拦截命中硬规则的命令。急停开关：`PITFALL_HOOK_DISABLE=1`。
 
 </details>
 
@@ -259,7 +247,7 @@ node engine/src/cli.js "你的任务" --tier standard --feedback
 
 ## 文档
 
-- [SKILL.md](skills/pitfall-expert/SKILL.md)——流程本体（L0–L5、M1–M13、迷你样例）
+- [SKILL.md](skills/pitfall-expert/SKILL.md)——五步流程（迷你样例）
 - [方法论 v0.3](docs/踩坑专家方法论_v0.3.md)——真源（九层结构+自举回放）
 - [docs/cases/](docs/cases/)——回放考题档案（真实案例+外部盲测）
 - [CONTRIBUTING.md](CONTRIBUTING.md)——坑卡贡献：四件套、双语 triggers、证据分级
