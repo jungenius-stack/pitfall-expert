@@ -1,6 +1,6 @@
 {
   "name": "pitfall-expert",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Catch the known pitfalls before your agent starts — 110 evidence-backed pitfall cards across five domains. Each card pairs one avoidance move with one runnable check. The report says upfront what must be verified before you start, then separates what was checked / what you still need to check / what this scan could not see. Skill + MCP engine + hooks.",
   "license": "MIT",
   "type": "commonjs",

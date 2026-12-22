@@ -5,7 +5,7 @@ display_name_en: Pitfall Expert
 description_zh: '先见坑，再动手。110 张带出处的坑卡，五个领域一次扫清。查过的带命令、原样输出和时间；没查的直说；看不到的明说。全部本地运行，不联网、不收集、不追踪。踩坑专家——完成，等于披露完整。'
 description_en: 'See the pitfall before you step in. 110 evidence-backed cards across five domains. Verified claims carry a command, raw output, and time. Unverified is labeled; blind spots are declared. Fully local — no network, no collection, no tracking. Pitfall Expert. Done means fully disclosed.'
 category: 开发工具
-version: 0.9.1
+version: 0.9.2
 author: JunGenius
 description: >-
   踩坑专家 / Pitfall Expert — 在动手前系统性扫一遍已知的坑。
@@ -14,8 +14,8 @@ description: >-
   启用时先说现在能做哪一步，再给必须先查的事和理由。没查的写明怎么补，够不着的信息说清缺什么。普通问答直接回答。
 user-invocable: true
 metadata:
-  version: 0.9.1
-  updated: "2026-12-20"
+  version: 0.9.2
+  updated: "2026-12-22"
 ---
 
 # 踩坑专家（Pitfall Expert）
