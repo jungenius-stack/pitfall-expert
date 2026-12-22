@@ -57,7 +57,7 @@ EOF
   if [ "${_mode}" = "dispatch" ]; then
     cat <<'EOF'
 1. **能派子代理就派**：先找到本技能装在哪（依次找 `~/.agents/skills/pitfall-expert`、`~/.claude/skills/pitfall-expert`、`~/.codex/skills/pitfall-expert`、`~/.workbuddy/skills/pitfall-expert`、`~/.workbuddy-ai/skills/pitfall-expert`、`~/.dsh/skills/pitfall-expert`、`~/.agnes/skills/pitfall-expert`、`~/.qoder/skills/pitfall-expert`，第一个存在的就是它），读那个目录下的 `references/dispatch-template.md`，按它写好派活单。有专用代理定义的外壳（ZCode / Claude Code / Qoder）按名字 `pitfall-scanner` 派；没有定义的外壳（Codex / dsh / WorkBuddy 等）把派活单整段交给本外壳自带的通用子代理工具（Codex `spawn_agent`、dsh `subagent`、WorkBuddy `Agent`）。
-   **不要在主对话里读 SKILL.md 正文**——那份说明书进了主对话就一直留在上下文里。报告回来后先按模板核验（对目标、对证据各一遍，只用只读命令），通过后再原样贴给用户。
+   **不要在主对话里读 SKILL.md 正文**——那份说明书进了主对话就一直留在上下文里。主对话先按模板核验目标和证据，再把关键风险逐条落实为执行步骤、放行条件和验收证据。发出报告后继续做已授权的检查和处理，条件未满足就停在受阻步骤，交付时交代实际验收结果。
 2. **派不出去就在当前对话做**：用 Skill 工具加载 pitfall-expert，按它的流程执行；执行完把命中的坑和要查的动作收成一段话，别把说明书和查证过程反复搬进后续对话。
 3. 以下两种活不要派，就地做：要不停回看主对话的、结果要立刻用到下一步的。
 EOF
